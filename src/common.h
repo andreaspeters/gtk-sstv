@@ -46,6 +46,7 @@ struct _GuiObjs {
 
   GtkWidget *button_start;
   GtkWidget *combo_card;
+  GtkWidget *tx_audio_device;
   GtkWidget *combo_mode;
   GtkWidget *entry_picdir;
   GtkWidget *eventbox_img;
@@ -73,6 +74,7 @@ struct _GuiObjs {
   GtkWidget *tog_setedge;
   GtkWidget *tog_slant;
   GtkWidget *window_about;
+  GtkWidget *window_prefs;
   GtkWidget *window_main;
   GtkWidget *tx_panel;
 };
@@ -201,4 +203,5 @@ void     evt_deletewindow  (GtkWidget *widget, gpointer user_data);
 void     evt_GetAdaptive   ();
 void     evt_ManualStart   ();
 void     evt_show_about    (GtkWidget *item, gpointer user_data);
+void     sstv_config_save   (void);
 #endif

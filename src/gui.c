@@ -9,6 +9,7 @@
 #include "common.h"
 #include "txdialog.h"
 #include "adifudp.h"
+#include "hamlib.h"
 
 #define ADIF_UDP_HOST "127.0.0.1"
 #define ADIF_UDP_PORT 2333
@@ -16,6 +17,13 @@
 #define WATERFALL_HEIGHT 120
 #define WATERFALL_MAX_HZ 5000.0
 #define WATERFALL_REFRESH_SAMPLES 4410
+
+static GtkWidget *pref_enable;
+static GtkWidget *pref_model;
+static GtkWidget *pref_port;
+static GtkWidget *pref_speed;
+static GtkWidget *pref_ptt_type;
+static GtkWidget *pref_status;
 
 typedef struct {
   guint8 pixels[WATERFALL_WIDTH * 3];
@@ -417,6 +425,164 @@ void gui_waterfall_shutdown(void) {
   waterfall_sample_count = 0;
 }
 
+static GPtrArray *tx_audio_device_ids;
+
+static const gchar *tx_selected_device(void) {
+  guint selected = gtk_drop_down_get_selected(GTK_DROP_DOWN(gui.tx_audio_device));
+  if (tx_audio_device_ids == NULL || selected >= tx_audio_device_ids->len)
+    return "default";
+  return g_ptr_array_index(tx_audio_device_ids, selected);
+}
+
+static void tx_device_changed(GObject *object, GParamSpec *pspec,
+                              gpointer user_data) {
+  (void)object;
+  (void)pspec;
+  (void)user_data;
+  g_key_file_set_string(config, "slowrx", "tx_device", tx_selected_device());
+}
+
+static gchar *dropdown_selected_string(GtkWidget *dropdown) {
+  GtkStringObject *item = GTK_STRING_OBJECT(
+      gtk_drop_down_get_selected_item(GTK_DROP_DOWN(dropdown)));
+  return g_strdup(item != NULL ? gtk_string_object_get_string(item) : "default");
+}
+
+static void populate_tx_audio_devices(void) {
+  GtkStringList *names;
+  gchar *saved, *playback_device;
+  char *cardname = NULL;
+  int card = -1, status;
+  guint selected = 0, i;
+
+  names = gtk_string_list_new(NULL);
+  gtk_string_list_append(names, "default");
+  g_clear_pointer(&tx_audio_device_ids, g_ptr_array_unref);
+  tx_audio_device_ids = g_ptr_array_new_with_free_func(g_free);
+  g_ptr_array_add(tx_audio_device_ids, g_strdup("default"));
+
+  while ((status = snd_card_next(&card)) >= 0 && card != -1) {
+    if (snd_card_get_name(card, &cardname) < 0 || cardname == NULL) {
+      free(cardname);
+      cardname = NULL;
+      continue;
+    }
+    playback_device = g_strdup_printf("plughw:%d,0", card);
+    gtk_string_list_append(names, cardname);
+    g_ptr_array_add(tx_audio_device_ids, g_strdup(playback_device));
+    free(cardname);
+    cardname = NULL;
+    g_free(playback_device);
+  }
+
+  saved = g_key_file_get_string(config, "slowrx", "tx_device", NULL);
+  if (saved != NULL && g_strcmp0(saved, "default") != 0) {
+    for (i = 1; i < tx_audio_device_ids->len; ++i) {
+      if (g_strcmp0(g_ptr_array_index(tx_audio_device_ids, i), saved) == 0) {
+        selected = i;
+        break;
+      }
+    }
+  }
+  g_free(saved);
+
+  g_signal_handlers_block_by_func(gui.tx_audio_device,
+                                  G_CALLBACK(tx_device_changed), NULL);
+  gtk_drop_down_set_model(GTK_DROP_DOWN(gui.tx_audio_device),
+                          G_LIST_MODEL(names));
+  gtk_drop_down_set_selected(GTK_DROP_DOWN(gui.tx_audio_device), selected);
+  g_signal_handlers_unblock_by_func(gui.tx_audio_device,
+                                    G_CALLBACK(tx_device_changed), NULL);
+  g_object_unref(names);
+}
+
+static void prefs_store_hamlib(void) {
+  const gchar *model = gtk_editable_get_text(GTK_EDITABLE(pref_model));
+  const gchar *speed = gtk_editable_get_text(GTK_EDITABLE(pref_speed));
+  gchar *value;
+
+  g_key_file_set_boolean(config, "slowrx", "hamlib_enabled",
+      gtk_check_button_get_active(GTK_CHECK_BUTTON(pref_enable)));
+  g_key_file_set_integer(config, "slowrx", "hamlib_model",
+      (gint)g_ascii_strtoll(model != NULL ? model : "2", NULL, 10));
+  g_key_file_set_string(config, "slowrx", "hamlib_port",
+      gtk_editable_get_text(GTK_EDITABLE(pref_port)));
+  g_key_file_set_integer(config, "slowrx", "hamlib_speed",
+      (gint)g_ascii_strtoll(speed != NULL ? speed : "0", NULL, 10));
+  g_key_file_set_string(config, "slowrx", "hamlib_ptt_type",
+      gtk_editable_get_text(GTK_EDITABLE(pref_ptt_type)));
+
+  value = dropdown_selected_string(gui.combo_card);
+  g_key_file_set_string(config, "slowrx", "device", value);
+  g_free(value);
+  g_key_file_set_string(config, "slowrx", "tx_device", tx_selected_device());
+  g_key_file_set_string(config, "slowrx", "rxdir",
+      gtk_editable_get_text(GTK_EDITABLE(gui.entry_picdir)));
+}
+
+static void prefs_dialog_response(GtkDialog *dialog, gint response,
+                                  gpointer user_data) {
+  GError *error = NULL;
+  (void)user_data;
+
+  if (response == 1) {
+    prefs_store_hamlib();
+    if (sstv_hamlib_test(config, &error)) {
+      gtk_label_set_text(GTK_LABEL(pref_status), "Connection OK.");
+    } else {
+      gchar *message = g_strdup_printf("Failed: %s",
+          error != NULL ? error->message : "unknown error");
+      gtk_label_set_text(GTK_LABEL(pref_status), message);
+      g_free(message);
+    }
+    g_clear_error(&error);
+    return;
+  }
+  if (response == GTK_RESPONSE_OK) {
+    prefs_store_hamlib();
+    sstv_config_save();
+  }
+  gtk_window_close(GTK_WINDOW(dialog));
+}
+
+static void app_preferences_action(GSimpleAction *action, GVariant *parameter,
+                                   gpointer user_data) {
+  gchar *value;
+  gint number;
+  (void)action;
+  (void)parameter;
+  (void)user_data;
+
+  if (gui.window_prefs == NULL || config == NULL) return;
+
+  gtk_check_button_set_active(GTK_CHECK_BUTTON(pref_enable),
+      g_key_file_get_boolean(config, "slowrx", "hamlib_enabled", NULL));
+  value = g_key_file_get_string(config, "slowrx", "rxdir", NULL);
+  gtk_editable_set_text(GTK_EDITABLE(gui.entry_picdir),
+                        value != NULL ? value : g_get_home_dir());
+  g_free(value);
+  number = g_key_file_get_integer(config, "slowrx", "hamlib_model", NULL);
+  if (number <= 0) number = 2;
+  value = g_strdup_printf("%d", number);
+  gtk_editable_set_text(GTK_EDITABLE(pref_model), value);
+  g_free(value);
+  value = g_key_file_get_string(config, "slowrx", "hamlib_port", NULL);
+  gtk_editable_set_text(GTK_EDITABLE(pref_port),
+                        value != NULL && *value != '\0'
+                            ? value : "127.0.0.1:4532");
+  g_free(value);
+  number = g_key_file_get_integer(config, "slowrx", "hamlib_speed", NULL);
+  value = g_strdup_printf("%d", number);
+  gtk_editable_set_text(GTK_EDITABLE(pref_speed), value);
+  g_free(value);
+  value = g_key_file_get_string(config, "slowrx", "hamlib_ptt_type", NULL);
+  gtk_editable_set_text(GTK_EDITABLE(pref_ptt_type), value != NULL ? value : "RIG");
+  g_free(value);
+  gtk_label_set_text(GTK_LABEL(pref_status),
+      "Enable Hamlib, then use Check connection.");
+  gtk_window_present(GTK_WINDOW(gui.window_prefs));
+}
+
 void createGUI(GtkApplication *application) {
 
   GtkBuilder *builder;
@@ -431,22 +597,24 @@ void createGUI(GtkApplication *application) {
   builder = gtk_builder_new();
   gtk_builder_add_from_resource(builder, "/org/sstv/slowrx.ui", NULL);
   gtk_builder_add_from_resource(builder, "/org/sstv/aboutdialog.ui", NULL);
-  
+  gtk_builder_add_from_resource(builder, "/org/sstv/prefs.ui", NULL);
+
   gui.button_abort    = GTK_WIDGET(gtk_builder_get_object(builder,"button_abort"));
   gui.button_adif     = GTK_WIDGET(gtk_builder_get_object(builder,"button_adif"));
   gui.button_answer   = GTK_WIDGET(gtk_builder_get_object(builder,"button_answer"));
-  gui.button_browse   = GTK_WIDGET(gtk_builder_get_object(builder,"button_browse"));
+  gui.button_browse   = GTK_WIDGET(gtk_builder_get_object(builder,"pref_button_browse"));
   gui.button_clear    = GTK_WIDGET(gtk_builder_get_object(builder,"button_clear"));
   gui.button_start    = GTK_WIDGET(gtk_builder_get_object(builder,"button_start"));
-  gui.combo_card      = GTK_WIDGET(gtk_builder_get_object(builder,"combo_card"));
+  gui.combo_card      = GTK_WIDGET(gtk_builder_get_object(builder,"pref_combo_card"));
+  gui.tx_audio_device = GTK_WIDGET(gtk_builder_get_object(builder,"pref_tx_audio_device"));
   gui.combo_mode      = GTK_WIDGET(gtk_builder_get_object(builder,"combo_mode"));
-  gui.entry_picdir    = GTK_WIDGET(gtk_builder_get_object(builder,"entry_picdir"));
+  gui.entry_picdir    = GTK_WIDGET(gtk_builder_get_object(builder,"pref_entry_picdir"));
   gui.eventbox_img    = GTK_WIDGET(gtk_builder_get_object(builder,"eventbox_img"));
   gui.frame_manual    = GTK_WIDGET(gtk_builder_get_object(builder,"frame_manual"));
   gui.frame_slant     = GTK_WIDGET(gtk_builder_get_object(builder,"frame_slant"));
   gui.grid_vu         = GTK_WIDGET(gtk_builder_get_object(builder,"grid_vu"));
   gui.saved_view      = GTK_WIDGET(gtk_builder_get_object(builder,"SavedGridView"));
-  gui.image_devstatus = GTK_WIDGET(gtk_builder_get_object(builder,"image_devstatus"));
+  gui.image_devstatus = GTK_WIDGET(gtk_builder_get_object(builder,"pref_image_devstatus"));
   gui.image_pwr       = GTK_WIDGET(gtk_builder_get_object(builder,"image_pwr"));
   gui.image_rx        = GTK_WIDGET(gtk_builder_get_object(builder,"image_rx"));
   gui.image_snr       = GTK_WIDGET(gtk_builder_get_object(builder,"image_snr"));
@@ -468,7 +636,14 @@ void createGUI(GtkApplication *application) {
   gui.tog_setedge     = GTK_WIDGET(gtk_builder_get_object(builder,"tog_setedge"));
   gui.tog_slant       = GTK_WIDGET(gtk_builder_get_object(builder,"tog_slant"));
   gui.window_about    = GTK_WIDGET(gtk_builder_get_object(builder,"window_about"));
+  gui.window_prefs    = GTK_WIDGET(gtk_builder_get_object(builder,"prefdialog"));
   gui.window_main     = GTK_WIDGET(gtk_builder_get_object(builder,"window_main"));
+  pref_enable   = GTK_WIDGET(gtk_builder_get_object(builder,"hamlib_enable"));
+  pref_model    = GTK_WIDGET(gtk_builder_get_object(builder,"hamlib_model"));
+  pref_port     = GTK_WIDGET(gtk_builder_get_object(builder,"hamlib_port"));
+  pref_speed    = GTK_WIDGET(gtk_builder_get_object(builder,"hamlib_speed"));
+  pref_ptt_type = GTK_WIDGET(gtk_builder_get_object(builder,"hamlib_ptt_type"));
+  pref_status   = GTK_WIDGET(gtk_builder_get_object(builder,"hamlib_status"));
 
   app_logo = gdk_pixbuf_new_from_resource("/org/sstv/sstv.png", &icon_error);
   if (app_logo != NULL) {
@@ -487,8 +662,18 @@ void createGUI(GtkApplication *application) {
 
   gtk_window_set_application(GTK_WINDOW(gui.window_main), application);
   gtk_window_set_application(GTK_WINDOW(gui.window_about), application);
+  if (gui.window_prefs != NULL) {
+    gtk_window_set_application(GTK_WINDOW(gui.window_prefs), application);
+    gtk_window_set_transient_for(GTK_WINDOW(gui.window_prefs),
+                                 GTK_WINDOW(gui.window_main));
+    gtk_window_set_hide_on_close(GTK_WINDOW(gui.window_prefs), TRUE);
+    g_signal_connect(gui.window_prefs, "response",
+                     G_CALLBACK(prefs_dialog_response), NULL);
+  }
   add_application_action(application, "quit", G_CALLBACK(app_quit_action));
   add_application_action(application, "about", G_CALLBACK(app_about_action));
+  add_application_action(application, "preferences",
+                         G_CALLBACK(app_preferences_action));
   {
     const gchar *quit_accels[] = {"<Primary>q", NULL};
     gtk_application_set_accels_for_action(application, "app.quit", quit_accels);
@@ -578,6 +763,8 @@ void createGUI(GtkApplication *application) {
   g_signal_connect        (gui.button_start,  "clicked",      G_CALLBACK(evt_ManualStart),   NULL);
   g_signal_connect        (gui.combo_card,    "notify::selected",
                            G_CALLBACK(evt_changeDevices), NULL);
+  g_signal_connect        (gui.tx_audio_device, "notify::selected",
+                           G_CALLBACK(tx_device_changed), NULL);
   image_click = gtk_gesture_click_new();
   gtk_gesture_single_set_button(GTK_GESTURE_SINGLE(image_click), GDK_BUTTON_PRIMARY);
   gtk_event_controller_set_propagation_phase(GTK_EVENT_CONTROLLER(image_click), GTK_PHASE_CAPTURE);
@@ -638,6 +825,8 @@ void createGUI(GtkApplication *application) {
     g_key_file_set_string(config,"slowrx","rxdir",g_get_home_dir());
     gtk_editable_set_text(GTK_EDITABLE(gui.entry_picdir),g_key_file_get_string(config,"slowrx","rxdir",NULL));
   }
+
+  populate_tx_audio_devices();
 
   //setVU(0, 6);
 
@@ -754,8 +943,9 @@ void evt_chooseDir(GtkButton *button, gpointer user_data) {
   gtk_file_dialog_set_title(dialog, "Select folder");
   gtk_file_dialog_set_accept_label(dialog, "Open");
   gtk_file_dialog_set_modal(dialog, TRUE);
-  gtk_file_dialog_select_folder(dialog, GTK_WINDOW(gui.window_main), NULL,
-                                evt_choose_dir_response, NULL);
+  gtk_file_dialog_select_folder(dialog,
+      GTK_WINDOW(gui.window_prefs != NULL ? gui.window_prefs : gui.window_main),
+      NULL, evt_choose_dir_response, NULL);
   g_object_unref(dialog);
 }
 

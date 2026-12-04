@@ -46,6 +46,7 @@ add_custom_command(
 set(SSTV_APP_SOURCES
     src/adifudp.c
     src/common.c
+    src/hamlib.c
     src/compose.c
     src/encoder.c
     src/fsk.c
@@ -72,6 +73,7 @@ target_link_libraries(sstv PRIVATE
     PkgConfig::ALSA
     PkgConfig::FFTW3
     Threads::Threads
+    ${CMAKE_DL_LIBS}
     m
 )
 
@@ -91,6 +93,11 @@ if(BUILD_TESTING)
     target_include_directories(test_encoder PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src")
     target_link_libraries(test_encoder PRIVATE PkgConfig::GTK4 PkgConfig::GLIB2 m)
     add_test(NAME encoder COMMAND test_encoder)
+
+    add_executable(test_hamlib src/test_hamlib.c src/hamlib.c)
+    target_include_directories(test_hamlib PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src")
+    target_link_libraries(test_hamlib PRIVATE PkgConfig::GLIB2 ${CMAKE_DL_LIBS})
+    add_test(NAME hamlib COMMAND test_hamlib)
 
     add_executable(test_txaudio src/test_txaudio.c src/txaudio.c)
     target_include_directories(test_txaudio PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src")

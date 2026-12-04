@@ -20,6 +20,7 @@
 
 #include "common.h"
 #include "txdialog.h"
+#include "hamlib.h"
 
 typedef struct {
   GdkPixbuf *thumbnail;
@@ -306,14 +307,30 @@ static void application_activate(GtkApplication *application, gpointer user_data
 
   createGUI(application);
   populateDeviceList();
-  sstv_tx_panel_refresh_audio_devices(gui.tx_panel);
+}
+
+void sstv_config_save(void) {
+  FILE *config_file;
+  gchar *config_data;
+  gsize config_length;
+
+  if (config == NULL || config_path == NULL) return;
+  config_file = fopen(config_path->str, "w");
+  if (config_file == NULL) {
+    perror("Unable to open config file for writing");
+    return;
+  }
+  config_data = g_key_file_to_data(config, &config_length, NULL);
+  if (config_data != NULL) {
+    if (fwrite(config_data, 1, config_length, config_file) != config_length)
+      perror("Unable to write config file");
+    g_free(config_data);
+  }
+  fclose(config_file);
 }
 
 int main(int argc, char *argv[]) {
   GtkApplication *application;
-  FILE *config_file;
-  gchar *config_data;
-  gsize config_length;
   int status;
 
   application = gtk_application_new("org.sstv.SSTV",
@@ -329,21 +346,9 @@ int main(int argc, char *argv[]) {
     listen_thread_started = FALSE;
   }
 
-  if (config != NULL && config_path != NULL) {
-    config_file = fopen(config_path->str, "w");
-    if (config_file == NULL) {
-      perror("Unable to open config file for writing");
-    } else {
-      config_data = g_key_file_to_data(config, &config_length, NULL);
-      if (config_data != NULL) {
-        if (fwrite(config_data, 1, config_length, config_file) != config_length)
-          perror("Unable to write config file");
-        g_free(config_data);
-      }
-      fclose(config_file);
-    }
-    g_key_file_unref(config);
-  }
+  sstv_hamlib_shutdown();
+  sstv_config_save();
+  g_clear_pointer(&config, g_key_file_unref);
   if (config_path != NULL)
     g_string_free(config_path, TRUE);
 

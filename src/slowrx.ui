@@ -9,6 +9,10 @@
       <attribute name="label">_File</attribute>
       <section>
         <item>
+          <attribute name="action">app.preferences</attribute>
+          <attribute name="label">_Properties</attribute>
+        </item>
+        <item>
           <attribute name="action">app.quit</attribute>
           <attribute name="label">_Quit</attribute>
         </item>
@@ -57,11 +61,6 @@
       <item translatable="yes">Pasokon P7</item>
       <item translatable="yes">Wraase SC-2 120</item>
       <item translatable="yes">Wraase SC-2 180</item>
-    </items>
-  </object>
-  <object class="GtkStringList" id="tx_audio_device_model">
-    <items>
-      <item>default</item>
     </items>
   </object>
   <object class="GtkStringList" id="tx_mode_model">
@@ -774,120 +773,6 @@
                             </layout>
                           </object>
                         </child>
-                        <child>
-                          <object class="GtkBox" id="box3">
-                            <property name="can-focus">False</property>
-                            <property name="spacing">10</property>
-                            <property name="visible">True</property>
-                            <child>
-                              <object class="GtkFrame" id="DevFrame">
-                                <property name="can-focus">False</property>
-                                <property name="label-xalign">0</property>
-                                <property name="visible">True</property>
-                                <child>
-                                  <object class="GtkBox" id="alignment9">
-                                    <property name="can-focus">False</property>
-                                    <property name="margin-bottom">10</property>
-                                    <property name="margin-end">10</property>
-                                    <property name="margin-start">12</property>
-                                    <property name="margin-top">10</property>
-                                    <property name="visible">True</property>
-                                    <child>
-                                      <object class="GtkBox" id="box4">
-                                        <property name="can-focus">False</property>
-                                        <property name="visible">True</property>
-                                        <child>
-                                          <object class="GtkDropDown" id="combo_card">
-                                            <property name="can-focus">False</property>
-                                            <property name="has-tooltip">True</property>
-                                            <property name="tooltip-markup" translatable="yes">Sound card device used to capture from radio</property>
-                                            <property name="tooltip-text" translatable="yes">Sound card device used to capture from radio</property>
-                                            <property name="valign">start</property>
-                                            <property name="visible">True</property>
-                                          </object>
-                                        </child>
-                                        <child>
-                                          <object class="GtkImage" id="image_devstatus">
-                                            <property name="can-focus">False</property>
-                                            <property name="icon-name">dialog-error-symbolic</property>
-                                            <property name="margin-bottom">4</property>
-                                            <property name="margin-end">4</property>
-                                            <property name="margin-start">4</property>
-                                            <property name="margin-top">4</property>
-                                            <property name="visible">True</property>
-                                          </object>
-                                        </child>
-                                      </object>
-                                    </child>
-                                  </object>
-                                </child>
-                                <child type="label">
-                                  <object class="GtkLabel" id="label15">
-                                    <property name="can-focus">False</property>
-                                    <property name="label" translatable="yes">Capture device</property>
-                                    <property name="use-markup">True</property>
-                                    <property name="visible">True</property>
-                                  </object>
-                                </child>
-                              </object>
-                            </child>
-                            <child>
-                              <object class="GtkFrame" id="picdir_frame">
-                                <property name="can-focus">False</property>
-                                <property name="hexpand">True</property>
-                                <property name="label-xalign">0</property>
-                                <property name="visible">True</property>
-                                <child>
-                                  <object class="GtkBox" id="alignment10">
-                                    <property name="can-focus">False</property>
-                                    <property name="margin-bottom">10</property>
-                                    <property name="margin-end">10</property>
-                                    <property name="margin-start">12</property>
-                                    <property name="margin-top">10</property>
-                                    <property name="visible">True</property>
-                                    <child>
-                                      <object class="GtkBox" id="box5">
-                                        <property name="can-focus">False</property>
-                                        <property name="visible">True</property>
-                                        <child>
-                                          <object class="GtkEntry" id="entry_picdir">
-                                            <property name="can-focus">True</property>
-                                            <property name="editable">False</property>
-                                            <property name="hexpand">True</property>
-                                            <property name="visible">True</property>
-                                            <property name="width-request">300</property>
-                                          </object>
-                                        </child>
-                                        <child>
-                                          <object class="GtkButton" id="button_browse">
-                                            <property name="can-focus">True</property>
-                                            <property name="label" translatable="yes">Browse...</property>
-                                            <property name="receives-default">True</property>
-                                            <property name="use-underline">True</property>
-                                            <property name="visible">True</property>
-                                          </object>
-                                        </child>
-                                      </object>
-                                    </child>
-                                  </object>
-                                </child>
-                                <child type="label">
-                                  <object class="GtkLabel" id="label16">
-                                    <property name="can-focus">False</property>
-                                    <property name="label" translatable="yes">Saved pictures directory</property>
-                                    <property name="use-markup">True</property>
-                                    <property name="visible">True</property>
-                                  </object>
-                                </child>
-                              </object>
-                            </child>
-                            <layout>
-                              <property name="column">0</property>
-                              <property name="column-span">3</property>
-                              <property name="row">0</property>
-                            </layout>
-                          </object>
-                        </child>
                       </object>
                     </child>
                   </object>
@@ -967,28 +852,6 @@
                                     <layout>
                                       <property name="column">1</property>
                                       <property name="row">0</property>
-                                    </layout>
-                                  </object>
-                                </child>
-                                <child>
-                                  <object class="GtkLabel" id="tx_audio_device_label">
-                                    <property name="halign">start</property>
-                                    <property name="label" translatable="yes">Transmit audio device</property>
-                                    <property name="visible">True</property>
-                                    <layout>
-                                      <property name="column">0</property>
-                                      <property name="row">1</property>
-                                    </layout>
-                                  </object>
-                                </child>
-                                <child>
-                                  <object class="GtkDropDown" id="tx_audio_device">
-                                    <property name="hexpand">True</property>
-                                    <property name="model">tx_audio_device_model</property>
-                                    <property name="visible">True</property>
-                                    <layout>
-                                      <property name="column">1</property>
-                                      <property name="row">1</property>
                                     </layout>
                                   </object>
                                 </child>

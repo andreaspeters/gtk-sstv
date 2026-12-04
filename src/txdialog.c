@@ -14,6 +14,7 @@
 #include "compose.h"
 #include "encoder.h"
 #include "txaudio.h"
+#include "hamlib.h"
 
 #define TX_STATE_KEY "slowrx-tx-dialog-state"
 
@@ -35,8 +36,6 @@ typedef struct {
   GtkWidget *utc_label;
   GtkWidget *status;
   GtkWidget *send_button;
-  GtkWidget *audio_device;
-  GPtrArray *audio_device_ids;
   GtkWidget *fskid_toggle;
   GtkWidget *video_id_toggle;
   GtkWidget *cw_toggle;
@@ -90,7 +89,6 @@ static void tx_state_free(gpointer data) {
   TxDialogState *state = data;
   if (state->received != NULL) g_object_unref(state->received);
   if (state->source != NULL) g_object_unref(state->source);
-  g_clear_pointer(&state->audio_device_ids, g_ptr_array_unref);
   g_free(state);
 }
 
@@ -114,51 +112,13 @@ static const gchar *selected_mode_id(TxDialogState *state) {
 }
 
 static const gchar *selected_audio_device(TxDialogState *state) {
-  guint selected = gtk_drop_down_get_selected(
-      GTK_DROP_DOWN(state->audio_device));
-  if (state->audio_device_ids == NULL ||
-      selected >= state->audio_device_ids->len)
-    return "default";
-  return g_ptr_array_index(state->audio_device_ids, selected);
-}
+  static gchar device[128];
+  gchar *saved = g_key_file_get_string(state->config, "slowrx", "tx_device", NULL);
 
-static void populate_audio_devices(TxDialogState *state,
-                                   const gchar *saved_device) {
-  GtkStringList *names;
-  int card = -1;
-  int status;
-  guint selected = 0;
-
-  /* Build and install a populated model just like the RX device selector. */
-  names = gtk_string_list_new(NULL);
-  gtk_string_list_append(names, "default");
-  g_clear_pointer(&state->audio_device_ids, g_ptr_array_unref);
-  state->audio_device_ids = g_ptr_array_new_with_free_func(g_free);
-  g_ptr_array_add(state->audio_device_ids, g_strdup("default"));
-  while ((status = snd_card_next(&card)) >= 0 && card != -1) {
-    char *cardname = NULL;
-    gchar *playback_device;
-
-    if (snd_card_get_name(card, &cardname) < 0 || cardname == NULL) {
-      free(cardname);
-      continue;
-    }
-
-    playback_device = g_strdup_printf("plughw:%d,0", card);
-    gtk_string_list_append(names, cardname);
-    g_ptr_array_add(state->audio_device_ids, g_strdup(playback_device));
-    if (g_strcmp0(saved_device, playback_device) == 0)
-      selected = state->audio_device_ids->len - 1;
-    g_free(playback_device);
-    free(cardname);
-  }
-
-  if (g_strcmp0(saved_device, "default") == 0)
-    selected = 0;
-  gtk_drop_down_set_model(GTK_DROP_DOWN(state->audio_device),
-                          G_LIST_MODEL(names));
-  gtk_drop_down_set_selected(GTK_DROP_DOWN(state->audio_device), selected);
-  g_object_unref(names);
+  g_snprintf(device, sizeof(device), "%s",
+             saved != NULL && *saved != '\0' ? saved : "default");
+  g_free(saved);
+  return device;
 }
 
 static void callsign_changed(GtkEditable *editable, gpointer user_data) {
@@ -172,15 +132,6 @@ static void locator_changed(GtkEditable *editable, gpointer user_data) {
   g_key_file_set_string(state->config, "slowrx", "tx_locator",
                         gtk_editable_get_text(editable));
   if (state->source != NULL) compose_preview(state, NULL);
-}
-
-static void device_changed(GObject *object, GParamSpec *pspec,
-                           gpointer user_data) {
-  TxDialogState *state = user_data;
-  (void)object;
-  (void)pspec;
-  g_key_file_set_string(state->config, "slowrx", "tx_device",
-                        selected_audio_device(state));
 }
 
 static void fskid_toggled(GtkCheckButton *button, gpointer user_data) {
@@ -453,6 +404,14 @@ static void reply_image_toggled(GtkCheckButton *button, gpointer user_data) {
 static gboolean playback_finished(gpointer data) {
   TxPlaybackJob *job = data;
   TxDialogState *state = g_object_get_data(G_OBJECT(job->panel), TX_STATE_KEY);
+  GError *ptt_error = NULL;
+
+  /* Always release PTT, even when the panel was closed during playback. */
+  if (!sstv_hamlib_set_ptt(config, FALSE, &ptt_error)) {
+    g_warning("Hamlib PTT release failed: %s",
+              ptt_error != NULL ? ptt_error->message : "unknown error");
+    g_clear_error(&ptt_error);
+  }
   if (state != NULL && !state->destroyed) {
     state->playing = FALSE;
     gtk_widget_set_sensitive(state->send_button, TRUE);
@@ -599,6 +558,17 @@ static void transmission_confirm_response(GtkWindow *dialog, gint response,
     return;
   }
 
+  {
+    GError *ptt_error = NULL;
+    if (!sstv_hamlib_set_ptt(state->config, TRUE, &ptt_error)) {
+      set_status(state, ptt_error != NULL ? ptt_error->message :
+                 "Unable to key PTT through Hamlib.");
+      g_clear_error(&ptt_error);
+      gtk_window_destroy(dialog);
+      return;
+    }
+  }
+
   state->playing = TRUE;
   gtk_widget_set_sensitive(state->send_button, FALSE);
   sequence_text = g_strdup_printf("%sSSTV%s%s",
@@ -620,6 +590,7 @@ static void transmission_confirm_response(GtkWindow *dialog, gint response,
   pending->pcm.samples = NULL;
   thread = g_thread_try_new("sstv-tx-audio", playback_thread, job, &error);
   if (thread == NULL) {
+    sstv_hamlib_set_ptt(state->config, FALSE, NULL);
     state->playing = FALSE;
     gtk_widget_set_sensitive(state->send_button, TRUE);
     set_status(state, error != NULL ? error->message :
@@ -688,6 +659,7 @@ static void begin_transmission(TxDialogState *state) {
   gchar *confirm_title;
   gchar *confirm_text;
   gchar *sequence_text;
+  gchar *ptt_info;
   gboolean send_fskid;
   gboolean send_video_id;
   gboolean send_cw;
@@ -728,9 +700,10 @@ static void begin_transmission(TxDialogState *state) {
   confirm_title = g_strdup_printf("Ready to send a %s SSTV sequence?",
                                   sstv_mode_name(mode));
   confirm_text = g_strdup_printf(
-      "Audio order: %s. A one-second silent pause separates each adjacent segment. VideoID draws the callsign in the waterfall; if enabled, CW is sent at 700 Hz and 20 WPM. This plays 44.1 kHz audio on '%s'. If connected to a radio, use the matching SSTV mode and frequency and key PTT/VOX only when ready. slowrx does not control PTT.",
+      "Audio order: %s. A one-second silent pause separates each adjacent segment. VideoID draws the callsign in the waterfall; if enabled, CW is sent at 700 Hz and 20 WPM. This plays 44.1 kHz audio on '%s'. If connected to a radio, use the matching SSTV mode and frequency. %s",
       sequence_text,
-      audio_device != NULL ? audio_device : "default");
+      audio_device != NULL ? audio_device : "default",
+      ptt_info = sstv_hamlib_description(state->config));
   confirm = gtk_window_new();
   gtk_window_set_application(GTK_WINDOW(confirm),
                              gtk_window_get_application(state->parent));
@@ -772,6 +745,7 @@ static void begin_transmission(TxDialogState *state) {
   g_free(confirm_text);
   g_free(confirm_title);
   g_free(sequence_text);
+  g_free(ptt_info);
   check = gtk_check_button_new_with_label(
       "I have checked the radio, frequency and transmit path");
   gtk_widget_set_margin_top(check, 6);
@@ -845,7 +819,7 @@ GtkWidget *sstv_tx_panel_new(GtkBuilder *builder, GtkWindow *parent,
                              GKeyFile *config) {
   TxDialogState *state;
   GtkWidget *preview_button;
-  gchar *stored_call, *stored_locator, *stored_device, *stored_mode;
+  gchar *stored_call, *stored_locator, *stored_mode;
   gchar *stored_reply_position;
   gchar *stored_message, *stored_station_info, *stored_font_color;
   gint stored_font_size;
@@ -857,7 +831,6 @@ GtkWidget *sstv_tx_panel_new(GtkBuilder *builder, GtkWindow *parent,
   state->panel = GTK_WIDGET(gtk_builder_get_object(builder, "tx_panel"));
   state->choose_photo_button = GTK_WIDGET(gtk_builder_get_object(builder, "tx_choose_photo_button"));
   state->reply_image_toggle = GTK_WIDGET(gtk_builder_get_object(builder, "tx_reply_image_toggle"));
-  state->audio_device = GTK_WIDGET(gtk_builder_get_object(builder, "tx_audio_device"));
   state->mode_combo = GTK_WIDGET(gtk_builder_get_object(builder, "tx_mode_combo"));
   state->reply_position = GTK_WIDGET(gtk_builder_get_object(builder, "tx_reply_position"));
   state->my_call = GTK_WIDGET(gtk_builder_get_object(builder, "tx_my_call"));
@@ -879,7 +852,6 @@ GtkWidget *sstv_tx_panel_new(GtkBuilder *builder, GtkWindow *parent,
   preview_button = GTK_WIDGET(gtk_builder_get_object(builder, "tx_preview_button"));
   if (state->panel == NULL || state->choose_photo_button == NULL ||
       state->reply_image_toggle == NULL ||
-      state->audio_device == NULL || state->mode_combo == NULL ||
       state->reply_position == NULL || state->my_call == NULL ||
       state->locator == NULL || state->fskid_toggle == NULL ||
       state->video_id_toggle == NULL || state->cw_toggle == NULL ||
@@ -928,12 +900,6 @@ GtkWidget *sstv_tx_panel_new(GtkBuilder *builder, GtkWindow *parent,
                    G_CALLBACK(choose_photo_clicked), state);
   g_signal_connect(state->reply_image_toggle, "toggled",
                    G_CALLBACK(reply_image_toggled), state);
-
-  stored_device = g_key_file_get_string(config, "slowrx", "tx_device", NULL);
-  populate_audio_devices(state, stored_device);
-  g_free(stored_device);
-  g_signal_connect(state->audio_device, "notify::selected",
-                   G_CALLBACK(device_changed), state);
 
   stored_mode = g_key_file_get_string(config, "slowrx", "tx_mode", NULL);
   if (g_strcmp0(stored_mode, "MARTIN_M1") == 0)
@@ -1010,24 +976,6 @@ GtkWidget *sstv_tx_panel_new(GtkBuilder *builder, GtkWindow *parent,
   g_signal_connect(state->send_button, "clicked", G_CALLBACK(send_clicked), state);
 
   return state->panel;
-}
-
-void sstv_tx_panel_refresh_audio_devices(GtkWidget *panel) {
-  TxDialogState *state;
-  gchar *saved_device;
-
-  if (panel == NULL) return;
-  state = g_object_get_data(G_OBJECT(panel), TX_STATE_KEY);
-  if (state == NULL || state->destroyed) return;
-
-  saved_device = g_key_file_get_string(state->config, "slowrx", "tx_device",
-                                       NULL);
-  g_signal_handlers_block_by_func(state->audio_device,
-                                  G_CALLBACK(device_changed), state);
-  populate_audio_devices(state, saved_device);
-  g_signal_handlers_unblock_by_func(state->audio_device,
-                                    G_CALLBACK(device_changed), state);
-  g_free(saved_device);
 }
 
 static void update_received(TxDialogState *state, GdkPixbuf *received,
