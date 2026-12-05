@@ -99,6 +99,21 @@ if(BUILD_TESTING)
     target_link_libraries(test_hamlib PRIVATE PkgConfig::GLIB2 ${CMAKE_DL_LIBS})
     add_test(NAME hamlib COMMAND test_hamlib)
 
+    # Crashguard test: build a mock libhamlib that segfaults on rig_open and
+    # verify that sstv_hamlib_test returns FALSE without crashing the GUI.
+    add_library(hamlib_mock_crash SHARED src/hamlib_mock_crash.c)
+    set_target_properties(hamlib_mock_crash PROPERTIES
+        OUTPUT_NAME "hamlib"
+        PREFIX "lib"
+        SUFFIX ".so")
+    add_executable(test_hamlib_crashguard src/test_hamlib_crashguard.c src/hamlib.c)
+    target_include_directories(test_hamlib_crashguard PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src")
+    target_link_libraries(test_hamlib_crashguard PRIVATE PkgConfig::GLIB2 ${CMAKE_DL_LIBS})
+    add_dependencies(test_hamlib_crashguard hamlib_mock_crash)
+    add_test(NAME hamlib_crashguard COMMAND test_hamlib_crashguard)
+    set_tests_properties(hamlib_crashguard PROPERTIES
+        ENVIRONMENT "LD_LIBRARY_PATH=${CMAKE_CURRENT_BINARY_DIR}")
+
     add_executable(test_txaudio src/test_txaudio.c src/txaudio.c)
     target_include_directories(test_txaudio PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src")
     target_link_libraries(test_txaudio PRIVATE PkgConfig::GLIB2 PkgConfig::ALSA)
