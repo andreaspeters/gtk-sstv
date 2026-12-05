@@ -334,6 +334,30 @@ static void close_rig(void) {
   hamlib.ptt_type = NULL;
 }
 
+/* Validate a configured rig model against the loaded libhamlib instead of
+ * passing it blind to rig_init: libhamlib 4.x aborts the process on unknown
+ * model numbers ("Hash collision!!! Fatal error!!") and its rig_is_model
+ * helper itself segfaults for bogus models, so the probe runs in a forked
+ * child.  When no validation symbol exists (older Hamlib) we cannot check
+ * and let rig_init decide; a crash there is still caught by the child fork
+ * around the whole test sequence. */
+static gboolean model_supported(int model) {
+  typedef int (*rig_is_model_fn)(int);
+  rig_is_model_fn is_model;
+  pid_t pid;
+  int status = 0;
+
+  if (hamlib.library == NULL) return TRUE;
+  is_model = (rig_is_model_fn)dlsym(hamlib.library, "rig_is_model");
+  if (is_model == NULL) return TRUE;
+
+  pid = fork();
+  if (pid < 0) return TRUE; /* cannot guard; let the caller try */
+  if (pid == 0) _exit(is_model(model) ? 0 : 1);
+  if (waitpid(pid, &status, 0) < 0) return TRUE;
+  return WIFEXITED(status) && WEXITSTATUS(status) == 0;
+}
+
 static gboolean ensure_rig(const HamlibConfig *config, GError **error) {
   gchar *speed;
   gboolean ok;
@@ -346,6 +370,12 @@ static gboolean ensure_rig(const HamlibConfig *config, GError **error) {
 
   close_rig();
   if (!load_library(error)) return FALSE;
+
+  if (!model_supported(config->model)) {
+    set_error(error, "Hamlib does not know the configured rig model. Check "
+                     "the model number in Properties.");
+    return FALSE;
+  }
 
   hamlib.rig = hamlib.init(config->model);
   if (hamlib.rig == NULL) {
@@ -440,6 +470,8 @@ static void test_child(const HamlibConfig *config) {
   }
 
   if (!load_library(&err)) _exit(1);
+
+  if (!model_supported(config->model)) _exit(1);
 
   hamlib.rig = hamlib.init(config->model);
   if (hamlib.rig == NULL) _exit(1);

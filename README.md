@@ -15,7 +15,7 @@ http://windytan.github.io/slowrx/
 - Adaptive noise reduction
 - Decode digital FSK ID
 - Save received pictures as PNG
-- Written in C99
+- Hamlib support
 
 ## Requirements
 
