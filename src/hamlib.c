@@ -91,7 +91,7 @@ static void *guard_thread(void *user_data) {
 static void guard_install(void) {
   static gboolean installed = FALSE;
   struct sigaction action;
-  int signals[] = {SIGSEGV, SIGBUS, SIGILL};
+  int signals[] = {SIGSEGV, SIGBUS, SIGILL, SIGABRT, SIGFPE};
   size_t i;
   if (installed) return;
   installed = TRUE;
