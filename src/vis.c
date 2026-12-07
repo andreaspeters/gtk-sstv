@@ -6,6 +6,7 @@
 #include <fftw3.h>
 
 #include "common.h"
+#include "drm_autodetect.h"
 
 /* 
  *
@@ -30,7 +31,8 @@ guchar GetVIS () {
   for (i = 0; i < 882; i++) Hann[i] = 0.5 * (1 - cos( (2 * M_PI * (double)i) / 881 ) );
 
   ManualActivated = FALSE;
-  
+  drm_autodetect_reset(44100);   /* fresh digital-detection attempt for this wait */
+
   printf("Waiting for header\n");
 
   gui_dispatch(GUI_ACTION_STATUS, gui.statusbar, "Listening", NULL, 0, 0, FALSE);
@@ -41,6 +43,16 @@ guchar GetVIS () {
 
     // Read 10 ms from sound card
     readPcm(441);
+
+    // Feed the same 441 new samples to the HamDRM detector. A VIS burst and
+    // an OFDM transmission cannot occur at the same time; if VIS wins, this
+    // state is simply discarded on the next GetVIS() call.
+    {
+      gint available = BUFLEN - pcm.WindowPtr;
+      gint count = available < 441 ? available : 441;
+      if (count > 0 && drm_autodetect_process(pcm.Buffer + pcm.WindowPtr, count))
+        return HAMDRM;
+    }
 
     // Apply Hann window
     for (i = 0; i < 882; i++) fft.in[i] = pcm.Buffer[pcm.WindowPtr + i - 441] / 32768.0 * Hann[i];
@@ -150,6 +162,10 @@ guchar GetVIS () {
           break;
         }
       }
+
+      /* HamDRM has no VIS code - the manually selected mode is returned
+         directly so that Listen() can start the OFDM receiver. */
+      if (selmode == HAMDRM) return HAMDRM;
 
       break;
     }

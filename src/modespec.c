@@ -359,6 +359,19 @@ _ModeSpec ModeSpec[] = {
     .ImgWidth     = 640,
     .NumLines     = 496,
     .LineHeight   = 1,
+    .ColorEnc     = RGB },
+
+  [HAMDRM] = {  // Digital SSTV: OFDM, decoded image size is determined by the sender
+    .Name         = "HamDRM (Digital SSTV)",
+    .ShortName    = "HamDRM",
+    .SyncTime     = 0,
+    .PorchTime    = 0,
+    .SeptrTime    = 0,
+    .PixelTime    = 0,
+    .LineTime     = 0.4,
+    .ImgWidth     = 640,
+    .NumLines     = 480,
+    .LineHeight   = 1,
     .ColorEnc     = RGB }
  
 };

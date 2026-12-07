@@ -61,6 +61,7 @@
       <item translatable="yes">Pasokon P7</item>
       <item translatable="yes">Wraase SC-2 120</item>
       <item translatable="yes">Wraase SC-2 180</item>
+      <item translatable="yes">HamDRM (Digital SSTV)</item>
     </items>
   </object>
   <object class="GtkStringList" id="tx_mode_model">

@@ -106,8 +106,14 @@ static void draw_frequency_guides(guchar *pixels, guint width, guint height,
 static void format_frequency_guide(gchar *text, gsize text_size, guchar mode,
                                    gshort shift) {
   const gchar *mode_name = "Auto";
-  if (mode > UNKNOWN && mode <= W2180 && ModeSpec[mode].ShortName != NULL)
+  if (mode > UNKNOWN && mode <= HAMDRM && ModeSpec[mode].ShortName != NULL)
     mode_name = ModeSpec[mode].ShortName;
+  if (mode == HAMDRM) {
+    g_snprintf(text, text_size,
+               "HamDRM · OFDM 350–2850 Hz · audio offset %+d Hz · radio tune: USB %+d / LSB %+d Hz",
+               (gint)shift, (gint)shift, -(gint)shift);
+    return;
+  }
   g_snprintf(text, text_size,
              "SSTV %s · sync 1200 Hz · image 1500–2300 Hz · audio offset %+d Hz · radio tune: USB %+d / LSB %+d Hz",
              mode_name, (gint)shift, (gint)shift, -(gint)shift);
@@ -375,7 +381,7 @@ void gui_waterfall_update_samples(guint samples_read) {
   row = g_new(WaterfallRow, 1);
   pixels = row->pixels;
   row->mode = (guchar)(gui_option_get_integer(GUI_OPTION_MODE_INDEX) + 1);
-  if (row->mode > W2180) row->mode = UNKNOWN;
+  if (row->mode > HAMDRM) row->mode = UNKNOWN;
   row->shift = CurrentPic.HedrShift;
   for (x = 0; x < WATERFALL_WIDTH; ++x) {
     double frequency = 100.0 + (WATERFALL_MAX_HZ - 100.0) * x /

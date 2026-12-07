@@ -14,6 +14,7 @@ http://windytan.github.io/slowrx/
 - Automatic slant correction, also manual adjustments are simple
 - Adaptive noise reduction
 - Decode digital FSK ID
+- Decode HamDRM (Digital SSTV) images automatically (OFDM detection via FAC, no VIS needed) or by selecting the mode manually
 - Save received pictures as PNG
 - Hamlib support
 

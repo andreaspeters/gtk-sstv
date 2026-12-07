@@ -51,6 +51,11 @@ set(SSTV_APP_SOURCES
     src/encoder.c
     src/fsk.c
     src/gui.c
+    src/drm_coding.c
+    src/drm_mot.c
+    src/drm_autodetect.c
+    src/drm_ofdm.c
+    src/drm_rx.c
     src/modespec.c
     src/pcm.c
     src/slowrx.c
@@ -118,6 +123,12 @@ if(BUILD_TESTING)
     target_include_directories(test_txaudio PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src")
     target_link_libraries(test_txaudio PRIVATE PkgConfig::GLIB2 PkgConfig::ALSA)
     add_test(NAME txaudio COMMAND test_txaudio)
+
+    add_executable(test_drm src/test_drm.c src/drm_coding.c src/drm_mot.c
+                            src/drm_autodetect.c src/drm_ofdm.c src/drm_rx.c)
+    target_include_directories(test_drm PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src")
+    target_link_libraries(test_drm PRIVATE PkgConfig::GLIB2 m)
+    add_test(NAME drm COMMAND test_drm)
 endif()
 
 install(TARGETS sstv RUNTIME DESTINATION "${CMAKE_INSTALL_BINDIR}")

@@ -21,6 +21,8 @@
 #include "common.h"
 #include "txdialog.h"
 #include "hamlib.h"
+#include "drm.h"
+#include "drm_autodetect.h"
 
 typedef struct {
   GdkPixbuf *thumbnail;
@@ -93,6 +95,109 @@ static void queue_receive_ui_update(const gchar *id) {
   g_main_context_invoke(NULL, apply_receive_ui_update, update);
 }
 
+/* ---- HamDRM (digital SSTV) receive path --------------------------------- */
+typedef struct {
+  gboolean got_image;
+  gdouble  snr;
+  gchar    label[16];
+} HamdrmState;
+
+static void hamdrm_image_cb(gpointer user, const gchar *name, const guint8 *data,
+                            gsize len, gboolean partial)
+{
+  HamdrmState *st = user;
+  (void)name;
+  if (partial || len == 0) return;
+
+  GdkPixbufLoader *loader = gdk_pixbuf_loader_new();
+  GError *err = NULL;
+  if (loader == NULL ||
+      !gdk_pixbuf_loader_write(loader, (const guchar *)data, len, &err)) {
+    g_printerr("HamDRM: cannot decode image data: %s\n",
+               err ? err->message : "unknown format");
+    if (err) g_error_free(err);
+    if (loader) g_object_unref(loader);
+    return;
+  }
+  gdk_pixbuf_loader_close(loader, NULL);
+  GdkPixbuf *pb = gdk_pixbuf_loader_get_pixbuf(loader);
+  if (pb != NULL) {
+    gint w = gdk_pixbuf_get_width(pb), h = gdk_pixbuf_get_height(pb);
+    g_clear_object(&pixbuf_rx);
+    pixbuf_rx = g_object_ref(pb);
+    /* Keep the geometry used for thumbnails and PNG saving in sync with the
+       actual image, which is chosen by the transmitting station. */
+    ModeSpec[HAMDRM].ImgWidth = (gushort)w;
+    ModeSpec[HAMDRM].NumLines = (gushort)h;
+    g_clear_object(&pixbuf_disp);
+    pixbuf_disp = gdk_pixbuf_scale_simple(
+        pixbuf_rx, 500,
+        w > 0 ? (gint)(500.0 / w * h) : 400, GDK_INTERP_BILINEAR);
+    gui_set_image_pixbuf(gui.image_rx, pixbuf_disp);
+    g_print("  HamDRM image %dx%d\n", w, h);
+    st->got_image = TRUE;
+  }
+  if (loader) g_object_unref(loader);
+}
+
+static gboolean receive_hamdrm(void)
+{
+  HamdrmState st = { FALSE, 0, { 0 } };
+  drm_rx rx;
+  gfloat samples[2048];
+  gint64 started = g_get_monotonic_time(), last_status = 0;
+
+  if (drm_autodetect_ready()) {
+    /* Auto-detection has already acquired and decoded FAC frames. Take over
+       that receiver instead of searching again. */
+    drm_autodetect_take(&rx);
+    rx.mot.done = hamdrm_image_cb;
+    rx.mot.user = &st;
+    gui_dispatch(GUI_ACTION_STATUS, gui.statusbar,
+                 "Receiving HamDRM (auto-detected)...", NULL, 0, 0, FALSE);
+  } else {
+    drm_rx_init(&rx, 44100, hamdrm_image_cb, &st);
+    gui_dispatch(GUI_ACTION_STATUS, gui.statusbar,
+                 "Receiving HamDRM (searching for OFDM)...", NULL, 0, 0, FALSE);
+  }
+
+  while (!st.got_image && !Abort &&
+         !g_atomic_int_get(&ApplicationStopping)) {
+    /* Always read a full window: readPcm() keeps BUFLEN/2 samples of history
+       available before pcm.WindowPtr, so this never runs past the buffer. */
+    readPcm(2048);
+    for (gint i = 0; i < 2048; i++)
+      samples[i] = pcm.Buffer[pcm.WindowPtr + i] / 32768.0f;
+    pcm.WindowPtr += 2048;
+    drm_rx_process(&rx, samples, 2048);
+
+    if (rx.params_ok && rx.label[0] && g_strcmp0(st.label, rx.label)) {
+      g_strlcpy(st.label, rx.label, sizeof(st.label));
+      g_strlcpy(CurrentPic.RemoteCall, rx.label, sizeof(CurrentPic.RemoteCall));
+      gui_dispatch(GUI_ACTION_LABEL_TEXT, gui.label_fskid, st.label,
+                   NULL, 0, 0, FALSE);
+    }
+    gint64 now = g_get_monotonic_time();
+    if (now - last_status > 2 * G_USEC_PER_SEC) {
+      last_status = now;
+      st.snr = rx.snr;
+      gchar status[96];
+      g_snprintf(status, sizeof(status),
+                 "Receiving HamDRM (%s, SNR %.1f dB)...",
+                 rx.state == DRM_RX_SYNC ? "synced" : "searching", rx.snr);
+      gui_dispatch(GUI_ACTION_STATUS, gui.statusbar, status, NULL, 0, 0, FALSE);
+    }
+    if (now - started > 300 * G_USEC_PER_SEC) break;
+  }
+
+  CurrentPic.SnrDb = rx.snr;
+  CurrentPic.SnrValid = rx.fac_ok > 0;
+  g_print("  HamDRM: fac %ld/%ld, msc %ld/%ld, snr %.1f dB\n",
+          rx.fac_ok, rx.fac_bad, rx.msc_ok, rx.msc_bad, rx.snr);
+  drm_rx_free(&rx);
+  return st.got_image;
+}
+
 // The thread that listens to VIS headers and calls decoders etc
 void *Listen() {
 
@@ -154,6 +259,24 @@ void *Listen() {
     CurrentPic.RemoteCall[0] = '\0';
 
     printf("  ==== %s ====\n", ModeSpec[CurrentPic.Mode].Name);
+
+    /* Digital SSTV has no VIS burst, no slant and no analogue luminance
+       pipeline.  Run the OFDM receiver and jump straight to the common
+       image handling at the end of this iteration. */
+    if (Mode == HAMDRM) {
+      timet = time(NULL);
+      timeptr = gmtime(&timet);
+      strftime(CurrentPic.timestr, sizeof(CurrentPic.timestr)-1,
+               "%Y%m%d-%H%M%Sz", timeptr);
+      strftime(rctime, sizeof(rctime)-1, "%H:%Mz", timeptr);
+      gui_dispatch(GUI_ACTION_LABEL_MARKUP, gui.label_lastmode,
+                   ModeSpec[HAMDRM].Name, NULL, 0, 0, FALSE);
+      gui_dispatch(GUI_ACTION_LABEL_MARKUP, gui.label_utc, rctime, NULL, 0, 0, FALSE);
+      Finished = receive_hamdrm();
+      CurrentPic.ReceivedValid = Finished;
+      snd_pcm_drop(pcm.handle);
+      goto reception_done;
+    }
 
     // Store time of reception
     timet = time(NULL);
@@ -230,6 +353,7 @@ void *Listen() {
       GetVideo(CurrentPic.Mode, CurrentPic.Rate, CurrentPic.Skip, TRUE);
     }
 
+  reception_done:
     free (HasSync);
     HasSync = NULL;
 
