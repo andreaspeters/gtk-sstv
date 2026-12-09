@@ -77,16 +77,9 @@
       <item translatable="yes">Top-right</item>
     </items>
   </object>
-  <object class="GtkStringList" id="tx_message_presets_model">
+  <object class="GtkStringList" id="tx_message_presets_selector_model">
     <items>
       <item translatable="yes">Insert preset…</item>
-      <item translatable="yes">TNX FOR QSO</item>
-      <item translatable="yes">TNX FOR QSO, 73</item>
-      <item translatable="yes">TNX FOR QSO, PSE QSL 73</item>
-      <item translatable="yes">73</item>
-      <item translatable="yes">FB SIGS</item>
-      <item translatable="yes">CQ CQ CQ SSTV</item>
-      <item translatable="yes"/>
     </items>
   </object>
   <object class="GtkAdjustment" id="tx_station_font_size_adjustment">
@@ -863,7 +856,7 @@
                                     <property name="visible">True</property>
                                     <layout>
                                       <property name="column">0</property>
-                                      <property name="row">2</property>
+                                      <property name="row">1</property>
                                     </layout>
                                   </object>
                                 </child>
@@ -874,7 +867,7 @@
                                     <property name="visible">True</property>
                                     <layout>
                                       <property name="column">1</property>
-                                      <property name="row">2</property>
+                                      <property name="row">1</property>
                                     </layout>
                                   </object>
                                 </child>
@@ -885,7 +878,7 @@
                                     <property name="visible">True</property>
                                     <layout>
                                       <property name="column">0</property>
-                                      <property name="row">3</property>
+                                      <property name="row">2</property>
                                     </layout>
                                   </object>
                                 </child>
@@ -896,72 +889,7 @@
                                     <property name="visible">True</property>
                                     <layout>
                                       <property name="column">1</property>
-                                      <property name="row">3</property>
-                                    </layout>
-                                  </object>
-                                </child>
-                                <child>
-                                  <object class="GtkLabel" id="tx_my_call_label">
-                                    <property name="halign">start</property>
-                                    <property name="label" translatable="yes">Your callsign</property>
-                                    <property name="visible">True</property>
-                                    <layout>
-                                      <property name="column">0</property>
-                                      <property name="row">4</property>
-                                    </layout>
-                                  </object>
-                                </child>
-                                <child>
-                                  <object class="GtkBox" id="tx_callsign_locator_row">
-                                    <property name="orientation">horizontal</property>
-                                    <property name="spacing">6</property>
-                                    <property name="visible">True</property>
-                                    <child>
-                                      <object class="GtkEntry" id="tx_my_call">
-                                        <property name="can-focus">True</property>
-                                        <property name="editable">True</property>
-                                        <property name="hexpand">True</property>
-                                        <property name="placeholder-text" translatable="yes">Your callsign</property>
-                                        <property name="sensitive">True</property>
-                                        <property name="visible">True</property>
-                                      </object>
-                                    </child>
-                                    <child>
-                                      <object class="GtkEntry" id="tx_locator">
-                                        <property name="can-focus">True</property>
-                                        <property name="editable">True</property>
-                                        <property name="max-length">12</property>
-                                        <property name="placeholder-text" translatable="yes">Locator (e.g. JO62QM)</property>
-                                        <property name="visible">True</property>
-                                        <property name="width-chars">12</property>
-                                      </object>
-                                    </child>
-                                    <layout>
-                                      <property name="column">1</property>
-                                      <property name="row">4</property>
-                                    </layout>
-                                  </object>
-                                </child>
-                                <child>
-                                  <object class="GtkLabel" id="tx_fskid_label">
-                                    <property name="halign">start</property>
-                                    <property name="label" translatable="yes">Optional FSKID before SSTV</property>
-                                    <property name="visible">True</property>
-                                    <layout>
-                                      <property name="column">0</property>
-                                      <property name="row">5</property>
-                                    </layout>
-                                  </object>
-                                </child>
-                                <child>
-                                  <object class="GtkCheckButton" id="tx_fskid_toggle">
-                                    <property name="active">False</property>
-                                    <property name="label" translatable="yes">FSKID</property>
-                                    <property name="tooltip-text" translatable="yes">Send your callsign as FSKID before the SSTV image.</property>
-                                    <property name="visible">True</property>
-                                    <layout>
-                                      <property name="column">1</property>
-                                      <property name="row">5</property>
+                                      <property name="row">2</property>
                                     </layout>
                                   </object>
                                 </child>
@@ -972,7 +900,7 @@
                                     <property name="visible">True</property>
                                     <layout>
                                       <property name="column">0</property>
-                                      <property name="row">6</property>
+                                      <property name="row">3</property>
                                     </layout>
                                   </object>
                                 </child>
@@ -985,7 +913,7 @@
                                     <property name="visible">True</property>
                                     <layout>
                                       <property name="column">1</property>
-                                      <property name="row">6</property>
+                                      <property name="row">3</property>
                                     </layout>
                                   </object>
                                 </child>
@@ -996,7 +924,7 @@
                                     <property name="visible">True</property>
                                     <layout>
                                       <property name="column">0</property>
-                                      <property name="row">7</property>
+                                      <property name="row">4</property>
                                     </layout>
                                   </object>
                                 </child>
@@ -1009,7 +937,7 @@
                                     <property name="visible">True</property>
                                     <layout>
                                       <property name="column">1</property>
-                                      <property name="row">7</property>
+                                      <property name="row">4</property>
                                     </layout>
                                   </object>
                                 </child>
@@ -1020,7 +948,7 @@
                                     <property name="visible">True</property>
                                     <layout>
                                       <property name="column">0</property>
-                                      <property name="row">8</property>
+                                      <property name="row">5</property>
                                     </layout>
                                   </object>
                                 </child>
@@ -1039,15 +967,16 @@
                                       </object>
                                     </child>
                                     <child>
-                                      <object class="GtkDropDown" id="tx_message_presets">
-                                        <property name="model">tx_message_presets_model</property>
+                                      <object class="GtkDropDown" id="tx_message_presets_selector">
+                                        <property name="model">tx_message_presets_selector_model</property>
                                         <property name="selected">0</property>
+                                        <property name="tooltip-text" translatable="yes">Insert a message preset configured in Settings</property>
                                         <property name="visible">True</property>
                                       </object>
                                     </child>
                                     <layout>
                                       <property name="column">1</property>
-                                      <property name="row">8</property>
+                                      <property name="row">5</property>
                                     </layout>
                                   </object>
                                 </child>
@@ -1059,7 +988,7 @@
                                     <property name="visible">True</property>
                                     <layout>
                                       <property name="column">0</property>
-                                      <property name="row">9</property>
+                                      <property name="row">6</property>
                                     </layout>
                                   </object>
                                 </child>
@@ -1085,7 +1014,7 @@
                                     </child>
                                     <layout>
                                       <property name="column">1</property>
-                                      <property name="row">9</property>
+                                      <property name="row">6</property>
                                     </layout>
                                   </object>
                                 </child>
@@ -1096,7 +1025,7 @@
                                     <property name="visible">True</property>
                                     <layout>
                                       <property name="column">0</property>
-                                      <property name="row">10</property>
+                                      <property name="row">7</property>
                                     </layout>
                                   </object>
                                 </child>
@@ -1132,7 +1061,7 @@
                                     </child>
                                     <layout>
                                       <property name="column">1</property>
-                                      <property name="row">10</property>
+                                      <property name="row">7</property>
                                     </layout>
                                   </object>
                                 </child>
@@ -1143,7 +1072,7 @@
                                     <property name="visible">True</property>
                                     <layout>
                                       <property name="column">0</property>
-                                      <property name="row">11</property>
+                                      <property name="row">8</property>
                                     </layout>
                                   </object>
                                 </child>
@@ -1153,45 +1082,7 @@
                                     <property name="visible">True</property>
                                     <layout>
                                       <property name="column">1</property>
-                                      <property name="row">11</property>
-                                    </layout>
-                                  </object>
-                                </child>
-                                <child>
-                                  <object class="GtkLabel" id="tx_post_id_label">
-                                    <property name="halign">start</property>
-                                    <property name="label" translatable="yes">Optional post-SSTV IDs</property>
-                                    <property name="visible">True</property>
-                                    <layout>
-                                      <property name="column">0</property>
-                                      <property name="row">12</property>
-                                    </layout>
-                                  </object>
-                                </child>
-                                <child>
-                                  <object class="GtkBox" id="tx_post_id_options">
-                                    <property name="orientation">horizontal</property>
-                                    <property name="spacing">12</property>
-                                    <property name="visible">True</property>
-                                    <child>
-                                      <object class="GtkCheckButton" id="tx_video_id_toggle">
-                                        <property name="active">False</property>
-                                        <property name="label" translatable="yes">VideoID (waterfall)</property>
-                                        <property name="tooltip-text" translatable="yes">Draw your callsign in the receiver waterfall after the SSTV image.</property>
-                                        <property name="visible">True</property>
-                                      </object>
-                                    </child>
-                                    <child>
-                                      <object class="GtkCheckButton" id="tx_cw_toggle">
-                                        <property name="active">False</property>
-                                        <property name="label" translatable="yes">CW callsign</property>
-                                        <property name="tooltip-text" translatable="yes">Send your callsign in Morse code after the SSTV image (20 WPM, 700 Hz).</property>
-                                        <property name="visible">True</property>
-                                      </object>
-                                    </child>
-                                    <layout>
-                                      <property name="column">1</property>
-                                      <property name="row">12</property>
+                                      <property name="row">8</property>
                                     </layout>
                                   </object>
                                 </child>
@@ -1202,7 +1093,7 @@
                                     <property name="visible">True</property>
                                     <layout>
                                       <property name="column">1</property>
-                                      <property name="row">13</property>
+                                      <property name="row">9</property>
                                     </layout>
                                   </object>
                                 </child>
@@ -1227,7 +1118,7 @@
                                     <layout>
                                       <property name="column">2</property>
                                       <property name="row">0</property>
-                                      <property name="row-span">15</property>
+                                      <property name="row-span">11</property>
                                     </layout>
                                   </object>
                                 </child>
@@ -1249,7 +1140,7 @@
                                     <layout>
                                       <property name="column">0</property>
                                       <property name="column-span">2</property>
-                                      <property name="row">13</property>
+                                      <property name="row">9</property>
                                     </layout>
                                   </object>
                                 </child>
@@ -1262,7 +1153,7 @@
                                     <layout>
                                       <property name="column">0</property>
                                       <property name="column-span">2</property>
-                                      <property name="row">14</property>
+                                      <property name="row">10</property>
                                     </layout>
                                   </object>
                                 </child>

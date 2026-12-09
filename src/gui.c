@@ -7,6 +7,7 @@
 #include <fftw3.h>
 
 #include "common.h"
+#include "prefs_config.h"
 #include "txdialog.h"
 #include "adifudp.h"
 #include "hamlib.h"
@@ -24,6 +25,15 @@ static GtkWidget *pref_port;
 static GtkWidget *pref_speed;
 static GtkWidget *pref_ptt_type;
 static GtkWidget *pref_status;
+static GtkWidget *pref_my_call;
+static GtkWidget *pref_grid_square;
+static GtkWidget *pref_location;
+static GtkWidget *pref_fskid;
+static GtkWidget *pref_video_id;
+static GtkWidget *pref_cw_id;
+static GtkWidget *pref_message_presets;
+static GtkWidget *pref_date_format;
+static GtkWidget *pref_time_format;
 
 typedef struct {
   guint8 pixels[WATERFALL_WIDTH * 3];
@@ -502,10 +512,61 @@ static void populate_tx_audio_devices(void) {
   g_object_unref(names);
 }
 
-static void prefs_store_hamlib(void) {
+static gchar *prefs_text_view_text(GtkWidget *view) {
+  GtkTextBuffer *buffer = gtk_text_view_get_buffer(GTK_TEXT_VIEW(view));
+  GtkTextIter start, end;
+  gtk_text_buffer_get_bounds(buffer, &start, &end);
+  return gtk_text_buffer_get_text(buffer, &start, &end, FALSE);
+}
+
+static void dropdown_select_string(GtkWidget *dropdown, const gchar *value,
+                                   const gchar *fallback) {
+  GListModel *model = gtk_drop_down_get_model(GTK_DROP_DOWN(dropdown));
+  guint count = model != NULL ? g_list_model_get_n_items(model) : 0;
+  guint selected = 0, i;
+
+  for (i = 0; i < count; ++i) {
+    GtkStringObject *item = g_list_model_get_item(model, i);
+    const gchar *text = item != NULL ? gtk_string_object_get_string(item) : NULL;
+    if (g_strcmp0(text, value) == 0) {
+      selected = i;
+      if (item != NULL) g_object_unref(item);
+      break;
+    }
+    if (item != NULL) g_object_unref(item);
+  }
+  if (count == 0 && fallback != NULL) {
+    GtkStringList *list = gtk_string_list_new(NULL);
+    gtk_string_list_append(list, fallback);
+    gtk_drop_down_set_model(GTK_DROP_DOWN(dropdown), G_LIST_MODEL(list));
+    g_object_unref(list);
+  }
+  gtk_drop_down_set_selected(GTK_DROP_DOWN(dropdown), selected);
+}
+
+static gchar *dropdown_selected_string_with_fallback(GtkWidget *dropdown,
+                                                     const gchar *fallback) {
+  GtkStringObject *item = GTK_STRING_OBJECT(
+      gtk_drop_down_get_selected_item(GTK_DROP_DOWN(dropdown)));
+  return g_strdup(item != NULL ? gtk_string_object_get_string(item) : fallback);
+}
+
+static gboolean prefs_widgets_ready(void) {
+  return pref_my_call != NULL && pref_grid_square != NULL &&
+         pref_location != NULL && pref_fskid != NULL &&
+         pref_video_id != NULL && pref_cw_id != NULL &&
+         pref_message_presets != NULL && pref_date_format != NULL &&
+         pref_time_format != NULL && pref_model != NULL &&
+         pref_port != NULL && pref_speed != NULL && pref_ptt_type != NULL;
+}
+
+static void prefs_store_settings(void) {
+  if (!prefs_widgets_ready() || config == NULL) return;
+  {
   const gchar *model = gtk_editable_get_text(GTK_EDITABLE(pref_model));
   const gchar *speed = gtk_editable_get_text(GTK_EDITABLE(pref_speed));
   gchar *value;
+  gchar *presets;
 
   g_key_file_set_boolean(config, "slowrx", "hamlib_enabled",
       gtk_check_button_get_active(GTK_CHECK_BUTTON(pref_enable)));
@@ -524,6 +585,36 @@ static void prefs_store_hamlib(void) {
   g_key_file_set_string(config, "slowrx", "tx_device", tx_selected_device());
   g_key_file_set_string(config, "slowrx", "rxdir",
       gtk_editable_get_text(GTK_EDITABLE(gui.entry_picdir)));
+
+  g_key_file_set_string(config, "slowrx", "tx_callsign",
+      gtk_editable_get_text(GTK_EDITABLE(pref_my_call)));
+  g_key_file_set_string(config, "slowrx", "tx_locator",
+      gtk_editable_get_text(GTK_EDITABLE(pref_grid_square)));
+  g_key_file_set_string(config, "slowrx", "tx_location",
+      gtk_editable_get_text(GTK_EDITABLE(pref_location)));
+  g_key_file_set_boolean(config, "slowrx", "tx_fskid",
+      gtk_check_button_get_active(GTK_CHECK_BUTTON(pref_fskid)));
+  g_key_file_set_boolean(config, "slowrx", "tx_video_id",
+      gtk_check_button_get_active(GTK_CHECK_BUTTON(pref_video_id)));
+  g_key_file_set_boolean(config, "slowrx", "tx_cw_id",
+      gtk_check_button_get_active(GTK_CHECK_BUTTON(pref_cw_id)));
+
+  presets = prefs_text_view_text(pref_message_presets);
+  g_key_file_set_string(config, "slowrx", "message_presets",
+                        presets != NULL ? presets : sstv_default_message_presets());
+  g_free(presets);
+
+  value = dropdown_selected_string_with_fallback(pref_date_format,
+                                                 SSTV_DEFAULT_DATE_FORMAT);
+  g_key_file_set_string(config, "slowrx", "date_format", value);
+  g_free(value);
+  value = dropdown_selected_string_with_fallback(pref_time_format,
+                                                 SSTV_DEFAULT_TIME_FORMAT);
+  g_key_file_set_string(config, "slowrx", "time_format", value);
+  g_free(value);
+
+  sstv_tx_panel_settings_changed(gui.tx_panel);
+  }
 }
 
 static void prefs_dialog_response(GtkDialog *dialog, gint response,
@@ -532,7 +623,7 @@ static void prefs_dialog_response(GtkDialog *dialog, gint response,
   (void)user_data;
 
   if (response == 1) {
-    prefs_store_hamlib();
+    prefs_store_settings();
     if (sstv_hamlib_test(config, &error)) {
       gtk_label_set_text(GTK_LABEL(pref_status), "Connection OK.");
     } else {
@@ -545,7 +636,7 @@ static void prefs_dialog_response(GtkDialog *dialog, gint response,
     return;
   }
   if (response == GTK_RESPONSE_OK) {
-    prefs_store_hamlib();
+    prefs_store_settings();
     sstv_config_save();
   }
   gtk_window_close(GTK_WINDOW(dialog));
@@ -559,7 +650,7 @@ static void app_preferences_action(GSimpleAction *action, GVariant *parameter,
   (void)parameter;
   (void)user_data;
 
-  if (gui.window_prefs == NULL || config == NULL) return;
+  if (gui.window_prefs == NULL || config == NULL || !prefs_widgets_ready()) return;
 
   gtk_check_button_set_active(GTK_CHECK_BUTTON(pref_enable),
       g_key_file_get_boolean(config, "slowrx", "hamlib_enabled", NULL));
@@ -583,6 +674,35 @@ static void app_preferences_action(GSimpleAction *action, GVariant *parameter,
   g_free(value);
   value = g_key_file_get_string(config, "slowrx", "hamlib_ptt_type", NULL);
   gtk_editable_set_text(GTK_EDITABLE(pref_ptt_type), value != NULL ? value : "RIG");
+  g_free(value);
+  gtk_editable_set_text(GTK_EDITABLE(pref_my_call),
+      (value = g_key_file_get_string(config, "slowrx", "tx_callsign", NULL)) != NULL
+      ? value : "");
+  g_free(value);
+  gtk_editable_set_text(GTK_EDITABLE(pref_grid_square),
+      (value = g_key_file_get_string(config, "slowrx", "tx_locator", NULL)) != NULL
+      ? value : "");
+  g_free(value);
+  gtk_editable_set_text(GTK_EDITABLE(pref_location),
+      (value = g_key_file_get_string(config, "slowrx", "tx_location", NULL)) != NULL
+      ? value : "");
+  g_free(value);
+  gtk_check_button_set_active(GTK_CHECK_BUTTON(pref_fskid),
+      g_key_file_get_boolean(config, "slowrx", "tx_fskid", NULL));
+  gtk_check_button_set_active(GTK_CHECK_BUTTON(pref_video_id),
+      g_key_file_get_boolean(config, "slowrx", "tx_video_id", NULL));
+  gtk_check_button_set_active(GTK_CHECK_BUTTON(pref_cw_id),
+      g_key_file_get_boolean(config, "slowrx", "tx_cw_id", NULL));
+  value = g_key_file_get_string(config, "slowrx", "message_presets", NULL);
+  gtk_text_buffer_set_text(
+      gtk_text_view_get_buffer(GTK_TEXT_VIEW(pref_message_presets)),
+      value != NULL ? value : sstv_default_message_presets(), -1);
+  g_free(value);
+  value = g_key_file_get_string(config, "slowrx", "date_format", NULL);
+  dropdown_select_string(pref_date_format, value, SSTV_DEFAULT_DATE_FORMAT);
+  g_free(value);
+  value = g_key_file_get_string(config, "slowrx", "time_format", NULL);
+  dropdown_select_string(pref_time_format, value, SSTV_DEFAULT_TIME_FORMAT);
   g_free(value);
   gtk_label_set_text(GTK_LABEL(pref_status),
       "Enable Hamlib, then use Check connection.");
@@ -650,6 +770,15 @@ void createGUI(GtkApplication *application) {
   pref_speed    = GTK_WIDGET(gtk_builder_get_object(builder,"hamlib_speed"));
   pref_ptt_type = GTK_WIDGET(gtk_builder_get_object(builder,"hamlib_ptt_type"));
   pref_status   = GTK_WIDGET(gtk_builder_get_object(builder,"hamlib_status"));
+  pref_my_call  = GTK_WIDGET(gtk_builder_get_object(builder,"pref_my_call"));
+  pref_grid_square = GTK_WIDGET(gtk_builder_get_object(builder,"pref_grid_square"));
+  pref_location = GTK_WIDGET(gtk_builder_get_object(builder,"pref_location"));
+  pref_fskid    = GTK_WIDGET(gtk_builder_get_object(builder,"pref_fskid"));
+  pref_video_id = GTK_WIDGET(gtk_builder_get_object(builder,"pref_video_id"));
+  pref_cw_id    = GTK_WIDGET(gtk_builder_get_object(builder,"pref_cw_id"));
+  pref_message_presets = GTK_WIDGET(gtk_builder_get_object(builder,"pref_message_presets"));
+  pref_date_format = GTK_WIDGET(gtk_builder_get_object(builder,"pref_date_format"));
+  pref_time_format = GTK_WIDGET(gtk_builder_get_object(builder,"pref_time_format"));
 
   app_logo = gdk_pixbuf_new_from_resource("/org/sstv/sstv.png", &icon_error);
   if (app_logo != NULL) {

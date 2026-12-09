@@ -12,6 +12,7 @@
 
 #include "common.h"
 #include "compose.h"
+#include "prefs_config.h"
 #include "encoder.h"
 #include "txaudio.h"
 #include "hamlib.h"
@@ -24,8 +25,6 @@ typedef struct {
   GtkWidget *choose_photo_button;
   GtkWidget *reply_image_toggle;
   GtkWidget *preview;
-  GtkWidget *my_call;
-  GtkWidget *locator;
   GtkWidget *their_call;
   GtkWidget *report;
   GtkWidget *message;
@@ -36,9 +35,6 @@ typedef struct {
   GtkWidget *utc_label;
   GtkWidget *status;
   GtkWidget *send_button;
-  GtkWidget *fskid_toggle;
-  GtkWidget *video_id_toggle;
-  GtkWidget *cw_toggle;
   GtkWidget *mode_combo;
   GtkWidget *reply_position;
   GdkPixbuf *received;
@@ -121,37 +117,6 @@ static const gchar *selected_audio_device(TxDialogState *state) {
   return device;
 }
 
-static void callsign_changed(GtkEditable *editable, gpointer user_data) {
-  TxDialogState *state = user_data;
-  g_key_file_set_string(state->config, "slowrx", "tx_callsign",
-                        gtk_editable_get_text(GTK_EDITABLE(editable)));
-}
-
-static void locator_changed(GtkEditable *editable, gpointer user_data) {
-  TxDialogState *state = user_data;
-  g_key_file_set_string(state->config, "slowrx", "tx_locator",
-                        gtk_editable_get_text(editable));
-  if (state->source != NULL) compose_preview(state, NULL);
-}
-
-static void fskid_toggled(GtkCheckButton *button, gpointer user_data) {
-  TxDialogState *state = user_data;
-  g_key_file_set_boolean(state->config, "slowrx", "tx_fskid",
-                         gtk_check_button_get_active(button));
-}
-
-static void video_id_toggled(GtkCheckButton *button, gpointer user_data) {
-  TxDialogState *state = user_data;
-  g_key_file_set_boolean(state->config, "slowrx", "tx_video_id",
-                         gtk_check_button_get_active(button));
-}
-
-static void cw_toggled(GtkCheckButton *button, gpointer user_data) {
-  TxDialogState *state = user_data;
-  g_key_file_set_boolean(state->config, "slowrx", "tx_cw_id",
-                         gtk_check_button_get_active(button));
-}
-
 static const gchar *selected_reply_position_id(TxDialogState *state) {
   guint selected = gtk_drop_down_get_selected(
       GTK_DROP_DOWN(state->reply_position));
@@ -198,16 +163,50 @@ static void message_changed(GtkEditable *editable, gpointer user_data) {
 static void message_preset_changed(GObject *object, GParamSpec *pspec,
                                    gpointer user_data) {
   TxDialogState *state = user_data;
-  guint selected = gtk_drop_down_get_selected(GTK_DROP_DOWN(object));
-  GtkStringList *presets;
+  GtkStringObject *item;
   const gchar *text;
+  gchar *expanded;
+  GDateTime *now;
+  guint selected = gtk_drop_down_get_selected(GTK_DROP_DOWN(object));
   (void)pspec;
+
   if (selected == 0 || selected == GTK_INVALID_LIST_POSITION) return;
-  presets = GTK_STRING_LIST(gtk_drop_down_get_model(GTK_DROP_DOWN(object)));
-  text = gtk_string_list_get_string(presets, selected);
-  if (text != NULL)
-    gtk_editable_set_text(GTK_EDITABLE(state->message), text);
+  item = GTK_STRING_OBJECT(gtk_drop_down_get_selected_item(GTK_DROP_DOWN(object)));
+  text = item != NULL ? gtk_string_object_get_string(item) : NULL;
+  if (text == NULL) return;
+
+  now = g_date_time_new_now_utc();
+  expanded = sstv_expand_message(state->config, text,
+                                 entry_text(state->their_call), now);
+  g_date_time_unref(now);
+  if (expanded != NULL) {
+    gtk_editable_set_text(GTK_EDITABLE(state->message), expanded);
+    g_free(expanded);
+  }
   gtk_drop_down_set_selected(GTK_DROP_DOWN(object), 0);
+}
+
+static void populate_message_presets(TxDialogState *state) {
+  GtkStringList *list;
+  gchar **presets;
+  guint i;
+
+  if (state->message_presets == NULL) return;
+  list = gtk_string_list_new(NULL);
+  gtk_string_list_append(list, "Insert preset…");
+  presets = sstv_config_presets(state->config);
+  for (i = 0; presets[i] != NULL; ++i)
+    gtk_string_list_append(list, presets[i]);
+  g_strfreev(presets);
+
+  g_signal_handlers_block_by_func(state->message_presets,
+                                  G_CALLBACK(message_preset_changed), state);
+  gtk_drop_down_set_model(GTK_DROP_DOWN(state->message_presets),
+                          G_LIST_MODEL(list));
+  gtk_drop_down_set_selected(GTK_DROP_DOWN(state->message_presets), 0);
+  g_signal_handlers_unblock_by_func(state->message_presets,
+                                    G_CALLBACK(message_preset_changed), state);
+  g_object_unref(list);
 }
 
 static void station_info_changed(GtkTextBuffer *buffer, gpointer user_data) {
@@ -240,9 +239,26 @@ static void station_color_set(GObject *button, GParamSpec *pspec, gpointer user_
   if (state->source != NULL) compose_preview(state, NULL);
 }
 
-static gchar *current_utc_text(void) {
+static gchar *configured_reply_text(TxDialogState *state) {
+  gchar *stored = g_key_file_get_string(state->config, "slowrx", "tx_message", NULL);
+  gchar *preset;
+  gchar *result;
+  GDateTime *now;
+
+  if (stored != NULL && *stored != '\0') return stored;
+  g_free(stored);
+  now = g_date_time_new_now_utc();
+  preset = sstv_config_first_preset(state->config);
+  result = sstv_expand_message(state->config, preset,
+                               entry_text(state->their_call), now);
+  g_date_time_unref(now);
+  g_free(preset);
+  return result;
+}
+
+static gchar *current_utc_text(TxDialogState *state) {
   GDateTime *now = g_date_time_new_now_utc();
-  gchar *text = g_date_time_format(now, "%Y-%m-%d %H:%M UTC");
+  gchar *text = sstv_config_timestamp(state->config, now);
   g_date_time_unref(now);
   return text;
 }
@@ -255,6 +271,8 @@ static gboolean compose_preview(TxDialogState *state, GdkPixbuf **composed_out) 
   GError *error = NULL;
   gchar *utc_text;
   gchar *station_text;
+  gchar *my_call;
+  gchar *locator;
   const gchar *position_id;
   GdkPixbuf *composed;
   GdkTexture *texture;
@@ -265,7 +283,9 @@ static gboolean compose_preview(TxDialogState *state, GdkPixbuf **composed_out) 
     set_status(state, "Choose a photo file first.");
     return FALSE;
   }
-  utc_text = current_utc_text();
+  utc_text = current_utc_text(state);
+  my_call = g_key_file_get_string(state->config, "slowrx", "tx_callsign", NULL);
+  locator = g_key_file_get_string(state->config, "slowrx", "tx_locator", NULL);
   station_text = station_info_text(state);
   station_font_size = (guint)gtk_spin_button_get_value_as_int(
       GTK_SPIN_BUTTON(state->station_font_size));
@@ -275,23 +295,25 @@ static gboolean compose_preview(TxDialogState *state, GdkPixbuf **composed_out) 
   if (state->reply_mode) {
     position_id = selected_reply_position_id(state);
     composed = sstv_compose_reply_image(state->source, state->received,
-                                        entry_text(state->my_call),
+                                        my_call != NULL ? my_call : "",
                                         entry_text(state->their_call),
                                         entry_text(state->report),
-                                        utc_text, entry_text(state->locator),
+                                        utc_text, locator != NULL ? locator : "",
                                         message_text(state), station_text, station_font_size,
                                         &station_color,
                                         g_strcmp0(position_id, "right") == 0,
                                         &error);
   } else {
     composed = sstv_compose_image(state->source,
-                                  entry_text(state->my_call),
+                                  my_call != NULL ? my_call : "",
                                   entry_text(state->their_call),
                                   entry_text(state->report),
-                                  utc_text, entry_text(state->locator),
+                                  utc_text, locator != NULL ? locator : "",
                                   message_text(state), station_text,
                                   station_font_size, &station_color, &error);
   }
+  g_free(my_call);
+  g_free(locator);
   g_free(utc_text);
   g_free(station_text);
   if (composed == NULL) {
@@ -653,7 +675,7 @@ static void begin_transmission(TxDialogState *state) {
   GtkWidget *cancel_button;
   GtkWidget *transmit_button;
   TxPendingTransmission *pending;
-  const gchar *my_call = entry_text(state->my_call);
+  gchar *my_call;
   const gchar *audio_device;
   SstvMode mode;
   gchar *confirm_title;
@@ -664,21 +686,26 @@ static void begin_transmission(TxDialogState *state) {
   gboolean send_video_id;
   gboolean send_cw;
 
-  if (*my_call == '\0') {
-    set_status(state, "Enter your own callsign before preparing the SSTV image.");
-    gtk_widget_grab_focus(state->my_call);
+  my_call = g_key_file_get_string(state->config, "slowrx", "tx_callsign", NULL);
+  if (my_call == NULL || *my_call == '\0') {
+    g_free(my_call);
+    set_status(state, "Set your callsign in Settings → Station Details before transmitting.");
     return;
   }
   audio_device = selected_audio_device(state);
   mode = selected_mode(state);
-  send_fskid = gtk_check_button_get_active(GTK_CHECK_BUTTON(state->fskid_toggle));
-  send_video_id = gtk_check_button_get_active(GTK_CHECK_BUTTON(state->video_id_toggle));
-  send_cw = gtk_check_button_get_active(GTK_CHECK_BUTTON(state->cw_toggle));
-  if (!compose_preview(state, &composed)) return;
+  send_fskid = g_key_file_get_boolean(state->config, "slowrx", "tx_fskid", NULL);
+  send_video_id = g_key_file_get_boolean(state->config, "slowrx", "tx_video_id", NULL);
+  send_cw = g_key_file_get_boolean(state->config, "slowrx", "tx_cw_id", NULL);
+  if (!compose_preview(state, &composed)) {
+    g_free(my_call);
+    return;
+  }
   if (!sstv_encode_mode(composed, mode, &pcm, &error)) {
     set_status(state, error != NULL ? error->message : "SSTV encoding failed.");
     g_clear_error(&error);
     g_object_unref(composed);
+    g_free(my_call);
     return;
   }
   if (!sstv_build_tx_sequence(&pcm, my_call, send_fskid, send_video_id,
@@ -688,6 +715,7 @@ static void begin_transmission(TxDialogState *state) {
     g_clear_error(&error);
     free(pcm.samples);
     g_object_unref(composed);
+    g_free(my_call);
     return;
   }
   free(pcm.samples);
@@ -795,6 +823,7 @@ static void begin_transmission(TxDialogState *state) {
   g_signal_connect(transmit_button, "clicked",
                    G_CALLBACK(transmission_confirm_button_clicked), confirm);
   gtk_window_present(GTK_WINDOW(confirm));
+  g_free(my_call);
 }
 
 static void panel_destroyed(GtkWidget *widget, gpointer user_data) {
@@ -819,7 +848,7 @@ GtkWidget *sstv_tx_panel_new(GtkBuilder *builder, GtkWindow *parent,
                              GKeyFile *config) {
   TxDialogState *state;
   GtkWidget *preview_button;
-  gchar *stored_call, *stored_locator, *stored_mode;
+  gchar *stored_mode;
   gchar *stored_reply_position;
   gchar *stored_message, *stored_station_info, *stored_font_color;
   gint stored_font_size;
@@ -833,15 +862,10 @@ GtkWidget *sstv_tx_panel_new(GtkBuilder *builder, GtkWindow *parent,
   state->reply_image_toggle = GTK_WIDGET(gtk_builder_get_object(builder, "tx_reply_image_toggle"));
   state->mode_combo = GTK_WIDGET(gtk_builder_get_object(builder, "tx_mode_combo"));
   state->reply_position = GTK_WIDGET(gtk_builder_get_object(builder, "tx_reply_position"));
-  state->my_call = GTK_WIDGET(gtk_builder_get_object(builder, "tx_my_call"));
-  state->locator = GTK_WIDGET(gtk_builder_get_object(builder, "tx_locator"));
-  state->fskid_toggle = GTK_WIDGET(gtk_builder_get_object(builder, "tx_fskid_toggle"));
-  state->video_id_toggle = GTK_WIDGET(gtk_builder_get_object(builder, "tx_video_id_toggle"));
-  state->cw_toggle = GTK_WIDGET(gtk_builder_get_object(builder, "tx_cw_toggle"));
   state->their_call = GTK_WIDGET(gtk_builder_get_object(builder, "tx_their_call"));
   state->report = GTK_WIDGET(gtk_builder_get_object(builder, "tx_report"));
   state->message = GTK_WIDGET(gtk_builder_get_object(builder, "tx_message"));
-  state->message_presets = GTK_WIDGET(gtk_builder_get_object(builder, "tx_message_presets"));
+  state->message_presets = GTK_WIDGET(gtk_builder_get_object(builder, "tx_message_presets_selector"));
   state->station_info = GTK_WIDGET(gtk_builder_get_object(builder, "tx_station_info"));
   state->station_font_size = GTK_WIDGET(gtk_builder_get_object(builder, "tx_station_font_size"));
   state->station_color = GTK_WIDGET(gtk_builder_get_object(builder, "tx_station_color"));
@@ -852,9 +876,7 @@ GtkWidget *sstv_tx_panel_new(GtkBuilder *builder, GtkWindow *parent,
   preview_button = GTK_WIDGET(gtk_builder_get_object(builder, "tx_preview_button"));
   if (state->panel == NULL || state->choose_photo_button == NULL ||
       state->reply_image_toggle == NULL ||
-      state->reply_position == NULL || state->my_call == NULL ||
-      state->locator == NULL || state->fskid_toggle == NULL ||
-      state->video_id_toggle == NULL || state->cw_toggle == NULL ||
+      state->reply_position == NULL ||
       state->their_call == NULL ||
       state->report == NULL || state->message == NULL ||
       state->message_presets == NULL || state->station_info == NULL ||
@@ -869,23 +891,18 @@ GtkWidget *sstv_tx_panel_new(GtkBuilder *builder, GtkWindow *parent,
 
   /* Keep the user-editable TX controls editable even if a Builder default
    * or a parent/container state changes independently. */
-  gtk_editable_set_editable(GTK_EDITABLE(state->my_call), TRUE);
-  gtk_editable_set_editable(GTK_EDITABLE(state->locator), TRUE);
   gtk_editable_set_editable(GTK_EDITABLE(state->their_call), TRUE);
   gtk_editable_set_editable(GTK_EDITABLE(state->report), TRUE);
   gtk_editable_set_editable(GTK_EDITABLE(state->message), TRUE);
   gtk_text_view_set_editable(GTK_TEXT_VIEW(state->station_info), TRUE);
-  gtk_widget_set_focusable(state->my_call, TRUE);
   gtk_widget_set_focusable(state->their_call, TRUE);
   gtk_widget_set_focusable(state->report, TRUE);
   gtk_widget_set_focusable(state->message, TRUE);
   gtk_widget_set_focusable(state->station_info, TRUE);
-  gtk_widget_set_focus_on_click(state->my_call, TRUE);
   gtk_widget_set_focus_on_click(state->their_call, TRUE);
   gtk_widget_set_focus_on_click(state->report, TRUE);
   gtk_widget_set_focus_on_click(state->message, TRUE);
   gtk_widget_set_focus_on_click(state->station_info, TRUE);
-  gtk_widget_set_sensitive(state->my_call, TRUE);
   gtk_widget_set_sensitive(state->their_call, TRUE);
   gtk_widget_set_sensitive(state->report, TRUE);
   gtk_widget_set_sensitive(state->message, TRUE);
@@ -919,35 +936,14 @@ GtkWidget *sstv_tx_panel_new(GtkBuilder *builder, GtkWindow *parent,
   g_signal_connect(state->reply_position, "notify::selected",
                    G_CALLBACK(reply_position_changed), state);
 
-  stored_call = g_key_file_get_string(config, "slowrx", "tx_callsign", NULL);
-  if (stored_call != NULL)
-    gtk_editable_set_text(GTK_EDITABLE(state->my_call), stored_call);
-  g_free(stored_call);
-  g_signal_connect(state->my_call, "changed", G_CALLBACK(callsign_changed), state);
-  stored_locator = g_key_file_get_string(config, "slowrx", "tx_locator", NULL);
-  if (stored_locator != NULL)
-    gtk_editable_set_text(GTK_EDITABLE(state->locator), stored_locator);
-  g_free(stored_locator);
-  g_signal_connect(state->locator, "changed", G_CALLBACK(locator_changed), state);
-
-  gtk_check_button_set_active(GTK_CHECK_BUTTON(state->fskid_toggle),
-                              g_key_file_get_boolean(config, "slowrx", "tx_fskid", NULL));
-  g_signal_connect(state->fskid_toggle, "toggled", G_CALLBACK(fskid_toggled), state);
-  gtk_check_button_set_active(GTK_CHECK_BUTTON(state->video_id_toggle),
-                              g_key_file_get_boolean(config, "slowrx", "tx_video_id", NULL));
-  gtk_check_button_set_active(GTK_CHECK_BUTTON(state->cw_toggle),
-                              g_key_file_get_boolean(config, "slowrx", "tx_cw_id", NULL));
-  g_signal_connect(state->video_id_toggle, "toggled",
-                   G_CALLBACK(video_id_toggled), state);
-  g_signal_connect(state->cw_toggle, "toggled", G_CALLBACK(cw_toggled), state);
-
-  stored_message = g_key_file_get_string(config, "slowrx", "tx_message", NULL);
+  stored_message = configured_reply_text(state);
   gtk_editable_set_text(GTK_EDITABLE(state->message),
-                        stored_message != NULL ? stored_message : "TNX FER QSO");
+                        stored_message != NULL ? stored_message : "TNX FOR QSO");
   g_free(stored_message);
   g_signal_connect(state->message, "changed", G_CALLBACK(message_changed), state);
   g_signal_connect(state->message_presets, "notify::selected",
                    G_CALLBACK(message_preset_changed), state);
+  populate_message_presets(state);
 
   stored_station_info = g_key_file_get_string(config, "slowrx", "tx_station_info", NULL);
   gtk_text_buffer_set_text(
@@ -1000,12 +996,9 @@ static void update_received(TxDialogState *state, GdkPixbuf *received,
   g_free(report);
 
   if (prepare_reply) {
-    gchar *configured_message;
-    configured_message = g_key_file_get_string(state->config, "slowrx",
-                                                "tx_message", NULL);
+    gchar *configured_message = configured_reply_text(state);
     gtk_editable_set_text(GTK_EDITABLE(state->message),
-                          configured_message != NULL ? configured_message
-                                                     : "TNX FER SSTV QSO 73");
+                          configured_message != NULL ? configured_message : "");
     g_free(configured_message);
     gtk_check_button_set_active(GTK_CHECK_BUTTON(state->reply_image_toggle),
                                 TRUE);
@@ -1017,6 +1010,17 @@ static void update_received(TxDialogState *state, GdkPixbuf *received,
     set_status(state, state->source != NULL
         ? "Reply image ready. Review the preview and transmit when ready."
         : "Reply image selected. Choose a photo file for the base image.");
+}
+
+void sstv_tx_panel_settings_changed(GtkWidget *panel) {
+  TxDialogState *state;
+
+  if (panel == NULL) return;
+  state = g_object_get_data(G_OBJECT(panel), TX_STATE_KEY);
+  if (state == NULL || state->destroyed) return;
+  populate_message_presets(state);
+  if (state->source == NULL) return;
+  compose_preview(state, NULL);
 }
 
 void sstv_tx_panel_set_received(GtkWidget *panel, GdkPixbuf *received,

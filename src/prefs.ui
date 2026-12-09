@@ -3,8 +3,25 @@
   <requires lib="gtk" version="4.0"/>
   <object class="GtkStringList" id="pref_combo_card_model"/>
   <object class="GtkStringList" id="pref_tx_audio_device_model"/>
+  <object class="GtkStringList" id="pref_date_format_model">
+    <items>
+      <item translatable="yes">MM/DD/YYYY</item>
+      <item translatable="yes">DD/MM/YYYY</item>
+      <item translatable="yes">YYYY-MM-DD</item>
+    </items>
+  </object>
+  <object class="GtkStringList" id="pref_time_format_model">
+    <items>
+      <item translatable="yes">HH:MM</item>
+      <item translatable="yes">HH:MM:SS</item>
+      <item translatable="yes">HHMM</item>
+      <item translatable="yes">HHMMSS</item>
+    </items>
+  </object>
   <object class="GtkDialog" id="prefdialog">
-    <property name="title" translatable="yes">Preferences</property>
+    <property name="title" translatable="yes">Settings</property>
+    <property name="default-width">1180</property>
+    <property name="default-height">720</property>
     <child internal-child="content_area">
       <object class="GtkBox" id="dialog-vbox1">
         <property name="orientation">vertical</property>
@@ -14,24 +31,117 @@
         <property name="margin-start">5</property>
         <property name="margin-end">5</property>
         <child>
-          <object class="GtkFrame" id="DevFrame">
-            <property name="label" translatable="yes">Audio devices</property>
-            <property name="label-xalign">0</property>
+          <object class="GtkFrame" id="StationDetailsFrame">
+            <child type="label">
+              <object class="GtkLabel" id="station_details_frame_label">
+                <property name="label" translatable="yes">&lt;b&gt;Station Details&lt;/b&gt;</property>
+                <property name="use-markup">True</property>
+                <property name="visible">True</property>
+              </object>
+            </child>
             <child>
-              <object class="GtkBox" id="device_padding">
-                <property name="orientation">vertical</property>
-                <property name="spacing">8</property>
+              <object class="GtkBox" id="station_details_box">
+                <property name="orientation">horizontal</property>
+                <property name="spacing">12</property>
                 <property name="margin-top">10</property>
                 <property name="margin-bottom">10</property>
                 <property name="margin-start">12</property>
-                <property name="margin-end">10</property>
+                <property name="margin-end">12</property>
+                <child>
+                  <object class="GtkBox" id="station_call_box">
+                    <property name="orientation">horizontal</property>
+                    <property name="spacing">6</property>
+                    <property name="visible">True</property>
+                    <child>
+                      <object class="GtkLabel" id="station_call_label">
+                        <property name="label" translatable="yes">My Call</property>
+                        <property name="xalign">0</property>
+                        <property name="visible">True</property>
+                      </object>
+                    </child>
+                    <child>
+                      <object class="GtkEntry" id="pref_my_call">
+                        <property name="max-length">20</property>
+                        <property name="placeholder-text" translatable="yes">Your callsign</property>
+                        <property name="width-chars">12</property>
+                        <property name="visible">True</property>
+                      </object>
+                    </child>
+                  </object>
+                </child>
+                <child>
+                  <object class="GtkBox" id="station_grid_box">
+                    <property name="orientation">horizontal</property>
+                    <property name="spacing">6</property>
+                    <property name="visible">True</property>
+                    <child>
+                      <object class="GtkLabel" id="station_grid_label">
+                        <property name="label" translatable="yes">Grid Square</property>
+                        <property name="xalign">0</property>
+                        <property name="visible">True</property>
+                      </object>
+                    </child>
+                    <child>
+                      <object class="GtkEntry" id="pref_grid_square">
+                        <property name="max-length">12</property>
+                        <property name="placeholder-text" translatable="yes">e.g. JO62QM</property>
+                        <property name="width-chars">12</property>
+                        <property name="visible">True</property>
+                      </object>
+                    </child>
+                  </object>
+                </child>
+                <child>
+                  <object class="GtkBox" id="station_location_box">
+                    <property name="orientation">horizontal</property>
+                    <property name="spacing">6</property>
+                    <property name="hexpand">True</property>
+                    <property name="visible">True</property>
+                    <child>
+                      <object class="GtkLabel" id="station_location_label">
+                        <property name="label" translatable="yes">Location</property>
+                        <property name="xalign">0</property>
+                        <property name="visible">True</property>
+                      </object>
+                    </child>
+                    <child>
+                      <object class="GtkEntry" id="pref_location">
+                        <property name="hexpand">True</property>
+                        <property name="placeholder-text" translatable="yes">City, country</property>
+                        <property name="visible">True</property>
+                      </object>
+                    </child>
+                  </object>
+                </child>
+              </object>
+            </child>
+          </object>
+        </child>
+        <child>
+          <object class="GtkFrame" id="DevFrame">
+            <child type="label">
+              <object class="GtkLabel" id="audio_devices_frame_label">
+                <property name="label" translatable="yes">&lt;b&gt;Audio Devices&lt;/b&gt;</property>
+                <property name="use-markup">True</property>
+                <property name="visible">True</property>
+              </object>
+            </child>
+            <child>
+              <object class="GtkBox" id="device_padding">
+                <property name="orientation">horizontal</property>
+                <property name="spacing">12</property>
+                <property name="margin-top">10</property>
+                <property name="margin-bottom">10</property>
+                <property name="margin-start">12</property>
+                <property name="margin-end">12</property>
                 <child>
                   <object class="GtkBox" id="capture_device_row">
                     <property name="orientation">horizontal</property>
                     <property name="spacing">6</property>
+                    <property name="hexpand">True</property>
                     <child>
                       <object class="GtkLabel" id="capture_device_label">
-                        <property name="label" translatable="yes">Capture device</property>
+                        <property name="label" translatable="yes">Input (Receive)</property>
                         <property name="xalign">0</property>
                         <property name="visible">True</property>
                       </object>
@@ -57,9 +167,10 @@
                   <object class="GtkBox" id="tx_device_row">
                     <property name="orientation">horizontal</property>
                     <property name="spacing">6</property>
+                    <property name="hexpand">True</property>
                     <child>
                       <object class="GtkLabel" id="tx_device_label">
-                        <property name="label" translatable="yes">Transmit audio device</property>
+                        <property name="label" translatable="yes">Output (Transmit)</property>
                         <property name="xalign">0</property>
                         <property name="visible">True</property>
                       </object>
@@ -80,29 +191,183 @@
           </object>
         </child>
         <child>
-          <object class="GtkFrame" id="PicDirFrame">
-            <property name="label" translatable="yes">Saved pictures directory</property>
-            <property name="label-xalign">0</property>
+          <object class="GtkFrame" id="GeneralFrame">
+            <child type="label">
+              <object class="GtkLabel" id="general_frame_label">
+                <property name="label" translatable="yes">&lt;b&gt;General&lt;/b&gt;</property>
+                <property name="use-markup">True</property>
+                <property name="visible">True</property>
+              </object>
+            </child>
             <child>
-              <object class="GtkBox" id="picdir_padding">
-                <property name="orientation">horizontal</property>
-                <property name="spacing">6</property>
+              <object class="GtkGrid" id="general_box">
+                <property name="column-spacing">8</property>
+                <property name="row-spacing">8</property>
                 <property name="margin-top">10</property>
                 <property name="margin-bottom">10</property>
                 <property name="margin-start">12</property>
-                <property name="margin-end">10</property>
+                <property name="margin-end">12</property>
                 <child>
-                  <object class="GtkEntry" id="pref_entry_picdir">
-                    <property name="editable">False</property>
-                    <property name="hexpand">True</property>
+                  <object class="GtkLabel" id="picdir_label">
+                    <property name="label" translatable="yes">Saved pictures directory</property>
+                    <property name="halign">start</property>
+                    <property name="xalign">0</property>
                     <property name="visible">True</property>
-                    <property name="width-request">300</property>
+                    <layout><property name="column">0</property><property name="row">0</property></layout>
                   </object>
                 </child>
                 <child>
-                  <object class="GtkButton" id="pref_button_browse">
-                    <property name="label" translatable="yes">Browse...</property>
+                  <object class="GtkBox" id="picdir_padding">
+                    <property name="orientation">horizontal</property>
+                    <property name="spacing">6</property>
+                    <property name="hexpand">True</property>
+                    <child>
+                      <object class="GtkEntry" id="pref_entry_picdir">
+                        <property name="editable">False</property>
+                        <property name="hexpand">True</property>
+                        <property name="visible">True</property>
+                        <property name="width-request">300</property>
+                      </object>
+                    </child>
+                    <child>
+                      <object class="GtkButton" id="pref_button_browse">
+                        <property name="label" translatable="yes">Browse...</property>
+                        <property name="visible">True</property>
+                      </object>
+                    </child>
+                    <layout><property name="column">1</property><property name="row">0</property></layout>
+                  </object>
+                </child>
+                <child>
+                  <object class="GtkLabel" id="pre_image_label">
+                    <property name="label" translatable="yes">Pre-image options</property>
+                    <property name="halign">start</property>
+                    <property name="xalign">0</property>
                     <property name="visible">True</property>
+                    <layout><property name="column">0</property><property name="row">1</property></layout>
+                  </object>
+                </child>
+                <child>
+                  <object class="GtkCheckButton" id="pref_fskid">
+                    <property name="label" translatable="yes">FSK ID</property>
+                    <property name="tooltip-text" translatable="yes">Send your callsign as FSKID before the SSTV image.</property>
+                    <property name="halign">start</property>
+                    <property name="visible">True</property>
+                    <layout><property name="column">1</property><property name="row">1</property></layout>
+                  </object>
+                </child>
+                <child>
+                  <object class="GtkLabel" id="post_image_label">
+                    <property name="label" translatable="yes">Post-image options</property>
+                    <property name="halign">start</property>
+                    <property name="xalign">0</property>
+                    <property name="visible">True</property>
+                    <layout><property name="column">0</property><property name="row">2</property></layout>
+                  </object>
+                </child>
+                <child>
+                  <object class="GtkBox" id="post_image_options">
+                    <property name="orientation">horizontal</property>
+                    <property name="spacing">12</property>
+                    <property name="halign">start</property>
+                    <child>
+                      <object class="GtkCheckButton" id="pref_video_id">
+                        <property name="label" translatable="yes">Video ID (Waterfall)</property>
+                        <property name="tooltip-text" translatable="yes">Draw your callsign in the receiver waterfall after the SSTV image.</property>
+                        <property name="visible">True</property>
+                      </object>
+                    </child>
+                    <child>
+                      <object class="GtkCheckButton" id="pref_cw_id">
+                        <property name="label" translatable="yes">CW ID</property>
+                        <property name="tooltip-text" translatable="yes">Send your callsign in Morse code after the SSTV image (20 WPM, 700 Hz).</property>
+                        <property name="visible">True</property>
+                      </object>
+                    </child>
+                    <layout><property name="column">1</property><property name="row">2</property></layout>
+                  </object>
+                </child>
+                <child>
+                  <object class="GtkLabel" id="message_presets_label">
+                    <property name="label" translatable="yes">Message presets (one per line)</property>
+                    <property name="halign">start</property>
+                    <property name="valign">start</property>
+                    <property name="xalign">0</property>
+                    <property name="visible">True</property>
+                    <layout><property name="column">0</property><property name="row">3</property></layout>
+                  </object>
+                </child>
+                <child>
+                  <object class="GtkScrolledWindow" id="message_presets_scrolled">
+                    <property name="hexpand">True</property>
+                    <property name="vexpand">True</property>
+                    <property name="hscrollbar-policy">automatic</property>
+                    <property name="vscrollbar-policy">automatic</property>
+                    <property name="visible">True</property>
+                    <child>
+                      <object class="GtkTextView" id="pref_message_presets">
+                        <property name="height-request">150</property>
+                        <property name="visible">True</property>
+                        <property name="wrap-mode">word-char</property>
+                      </object>
+                    </child>
+                    <layout><property name="column">1</property><property name="row">3</property><property name="row-span">3</property></layout>
+                  </object>
+                </child>
+                <child>
+                  <object class="GtkLabel" id="macros_label">
+                    <property name="label" translatable="yes">Macros:</property>
+                    <property name="halign">start</property>
+                    <property name="valign">start</property>
+                    <property name="xalign">0</property>
+                    <property name="visible">True</property>
+                    <layout><property name="column">2</property><property name="row">3</property></layout>
+                  </object>
+                </child>
+                <child>
+                  <object class="GtkLabel" id="macros_list">
+                    <property name="label" translatable="yes">%M My Call&#10;%C Their Call&#10;%N Their Name&#10;%D Date&#10;%T Time&#10;%L Location&#10;%G My Grid</property>
+                    <property name="halign">start</property>
+                    <property name="valign">start</property>
+                    <property name="xalign">0</property>
+                    <property name="visible">True</property>
+                    <layout><property name="column">3</property><property name="row">3</property></layout>
+                  </object>
+                </child>
+                <child>
+                  <object class="GtkLabel" id="date_format_label">
+                    <property name="label" translatable="yes">Date format</property>
+                    <property name="halign">start</property>
+                    <property name="xalign">0</property>
+                    <property name="visible">True</property>
+                    <layout><property name="column">2</property><property name="row">4</property></layout>
+                  </object>
+                </child>
+                <child>
+                  <object class="GtkDropDown" id="pref_date_format">
+                    <property name="model">pref_date_format_model</property>
+                    <property name="can-focus">False</property>
+                    <property name="halign">start</property>
+                    <property name="visible">True</property>
+                    <layout><property name="column">3</property><property name="row">4</property></layout>
+                  </object>
+                </child>
+                <child>
+                  <object class="GtkLabel" id="time_format_label">
+                    <property name="label" translatable="yes">Time format</property>
+                    <property name="halign">start</property>
+                    <property name="xalign">0</property>
+                    <property name="visible">True</property>
+                    <layout><property name="column">2</property><property name="row">5</property></layout>
+                  </object>
+                </child>
+                <child>
+                  <object class="GtkDropDown" id="pref_time_format">
+                    <property name="model">pref_time_format_model</property>
+                    <property name="can-focus">False</property>
+                    <property name="halign">start</property>
+                    <property name="visible">True</property>
+                    <layout><property name="column">3</property><property name="row">5</property></layout>
                   </object>
                 </child>
               </object>
@@ -111,8 +376,13 @@
         </child>
         <child>
           <object class="GtkFrame" id="HamlibFrame">
-            <property name="label" translatable="yes">Hamlib PTT</property>
-            <property name="label-xalign">0</property>
+            <child type="label">
+              <object class="GtkLabel" id="hamlib_frame_label">
+                <property name="label" translatable="yes">&lt;b&gt;Hamlib PTT&lt;/b&gt;</property>
+                <property name="use-markup">True</property>
+                <property name="visible">True</property>
+              </object>
+            </child>
             <child>
               <object class="GtkBox" id="hamlib_padding">
                 <property name="orientation">vertical</property>
@@ -242,7 +512,7 @@
         </child>
         <child>
           <object class="GtkButton" id="button1">
-            <property name="label" translatable="yes">_OK</property>
+            <property name="label" translatable="yes">_Save</property>
             <property name="use-underline">True</property>
             <property name="visible">True</property>
           </object>

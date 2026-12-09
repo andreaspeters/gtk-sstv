@@ -58,6 +58,7 @@ set(SSTV_APP_SOURCES
     src/drm_rx.c
     src/modespec.c
     src/pcm.c
+    src/prefs_config.c
     src/slowrx.c
     src/sync.c
     src/txaudio.c
@@ -98,6 +99,11 @@ if(BUILD_TESTING)
     target_include_directories(test_encoder PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src")
     target_link_libraries(test_encoder PRIVATE PkgConfig::GTK4 PkgConfig::GLIB2 m)
     add_test(NAME encoder COMMAND test_encoder)
+
+    add_executable(test_prefs_config src/test_prefs_config.c src/prefs_config.c)
+    target_include_directories(test_prefs_config PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src")
+    target_link_libraries(test_prefs_config PRIVATE PkgConfig::GLIB2)
+    add_test(NAME prefs_config COMMAND test_prefs_config)
 
     add_executable(test_hamlib src/test_hamlib.c src/hamlib.c)
     target_include_directories(test_hamlib PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src")
